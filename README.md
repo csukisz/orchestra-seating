@@ -2,6 +2,12 @@
 
 A seating planner for an orchestra: arrange chairs on curved or straight rows, draw the real stage in metres, seat musicians by name, see what does not fit, and export the chart as PDF or PNG.
 
+## Website
+
+https://csukisz.github.io/orchestra-seating/
+
+GitHub Pages serves `index.html` from the `main` branch, so every push to `main` updates the site. The website saves charts and musicians only in the browser you use. Nothing you enter is sent to GitHub. Use **Charts**, **Save a backup** to keep a copy or move to another device.
+
 ## Lines and stages
 
 - **Lines:** add a line around the conductor, a straight line or a free curve. Lines snap to straight and to circles around the conductor while you drag; hold Alt to turn snapping off. Chairs and whole sections move to another line by dragging or with **Move to line**.
