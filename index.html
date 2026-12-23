@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orchestra seating planner</title>
+<meta name="claude:search" content="An orchestra seating chart builder. Choose an ensemble layout, keep a roster of musicians, drag people between chairs, draw the real stage outline with measurements in metres, move chairs and percussion freely or slide them along curved and straight row lines, see what does not fit, and export the chart as PDF or PNG. White, minimal look. Also known as a seating plan, stage plot or ensemble layout tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#111113;--dim:#6a6a70;--line:#e4e4e1;--field:#f4f4f1;--red:#111113;--onred:#fff;--sel:#2468e8;--hall:#fff;--floor:#f7f7f4;--plank:#e3e3de;--mark:#1d1d1f;--rail:#9db8ea}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.005em;display:grid;grid-template:auto minmax(0,1fr)/340px minmax(0,1fr);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--field);border-radius:12px;min-height:40px;padding:6px 14px}button{border-radius:999px;border-color:transparent}input,select,textarea{border-color:transparent}
+input,select,textarea{width:100%}
+button{cursor:pointer;font-weight:500;white-space:nowrap}
+button:hover{border-color:#b9b9b5}button.go:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--red);border-color:var(--red);color:var(--onred)}
+:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{margin:0;flex:1 1 200px}
+#title{font-size:22px;font-weight:600;letter-spacing:-.025em;background:none;border-color:transparent;padding:2px 8px;margin-left:-8px}
+#title:hover,#title:focus{border-color:var(--line)}
+#status{font-size:14px;color:var(--dim)}
+.seg{display:flex;background:var(--field);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;min-height:34px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+main{grid-area:2/2}aside{grid-area:2/1;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+aside>.seg{margin:12px 16px}aside>.seg button{flex:1}
+.pane{flex:1;overflow:auto;padding:0 16px 24px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}.row>*{flex:1}.row>.fix{flex:none}
+h2{font-size:18px;margin:18px 0 8px;font-weight:600}
+h3{font-size:15px;margin:16px 0 4px;font-weight:600;display:flex;gap:8px;align-items:center}
+h3 i{width:14px;height:14px;border-radius:4px;border:1px solid #0005}h3 small{margin-left:auto;color:var(--dim);font-weight:400;font-size:14px}
+p{margin:0 0 10px;color:var(--dim);font-size:15px}
+.man{display:flex;align-items:center;gap:4px;border-radius:8px;cursor:grab;padding-left:8px;user-select:none}
+.man:hover{background:var(--field)}
+.man.on{background:var(--red);color:var(--onred)}
+.man b{flex:1;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.man.un b{font-weight:600}.man.away b{text-decoration:line-through;opacity:.6}
+.man small{font-size:13px;opacity:.75}
+.man button{border:0;background:none;min-height:38px;padding:4px 8px;font-size:14px;color:inherit;opacity:.75}
+label{display:block;font-size:14px;color:var(--dim)}label input,label select{color:var(--ink);font-size:16px}
+.count{display:grid;grid-template-columns:1fr 72px 92px;gap:6px;align-items:center;margin-bottom:4px;font-size:15px}
+main{position:relative;background:var(--hall);overflow:hidden;display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;align-items:center}
+#bar .grow{flex:1}
+#wrap{flex:1;min-height:0;position:relative}
+#stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;display:block}
+#stage.stage [data-i]{pointer-events:none;opacity:.6}#stage.stage .bad{opacity:1}#stage.stage [data-floor],#stage.stage [data-e]{cursor:move}#stage.stage [data-n]{cursor:grab}#stage.stage [data-mid],#stage.stage [data-len]{cursor:pointer}#stage.pen{cursor:crosshair}#stage.people [data-seat]{cursor:grab}#stage.chairs [data-i],#stage.chairs [data-l]{cursor:move}#stage [data-h]{cursor:grab}
+#insp{background:var(--bg);border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:end;align-content:center;flex:none;height:132px;overflow:auto}
+@media(min-width:1100px){main:has(.people) #insp{height:80px}}
+#insp b{align-self:center;margin-right:4px}#insp label{width:150px}#insp label.s{width:86px}#insp p{margin:0;align-self:center;flex:1 1 220px}
+svg text{letter-spacing:0}
+#ghost{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);padding:4px 12px;border-radius:8px;transform:translate(-50%,-130%);font-weight:500}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;z-index:30;max-width:90vw}
+dialog{border:0;border-radius:24px;background:var(--bg);color:var(--ink);width:min(860px,94vw);max-height:90vh;padding:24px;overflow:auto}
+dialog::backdrop{background:#11111355}
+dialog h2{margin:0 0 6px;font-size:34px;line-height:1.05;letter-spacing:-.035em}dialog h3{font-size:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.cards button{padding:0;overflow:hidden;text-align:left;white-space:normal;background:var(--field);border-radius:16px}
+.cards svg{display:block;width:100%;height:120px;background:var(--floor)}
+.cards span{display:block;padding:10px 12px;font-weight:600}.cards small{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+[hidden]{display:none!important}
+@media(max-width:820px){body{height:auto;min-height:100%;overflow:auto;display:block}header{padding:8px 16px}header h1{flex-basis:100%}main{height:min(78vh,640px)}aside{border:0;overflow:visible}.pane{overflow:visible}button{min-height:44px}}
+@media print{@page{size:A4 landscape;margin:8mm}header,aside,#bar,#insp,dialog{display:none!important}body{display:block}main{background:none;height:180mm}}
+</style>
+</head>
+<body>
+<header>
+<h1><input id="title" aria-label="Chart name" maxlength="80"></h1>
+<span id="status" role="status"></span>
+<button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button>
+<button id="lib">Charts</button>
+<button id="copyList">Copy list</button><button id="png">PNG</button><button id="pdf" class="go">Export PDF</button>
+</header>
+<main>
+<div id="bar">
+<div class="seg" id="mode"><button data-v="people">Seat people</button><button data-v="chairs">Move chairs</button><button data-v="stage">Draw stage</button></div>
+<div class="seg" id="labels"><button data-v="names">Names</button><button data-v="inst">Instruments</button></div>
+<button id="flip"></button>
+<span class="grow"></span>
+<button id="zo" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zi" aria-label="Zoom in">+</button>
+</div>
+<div id="wrap"><svg id="stage" class="people" role="application" aria-label="Seating chart"></svg></div>
+<div id="insp"></div>
+</main>
+<aside>
+<div class="seg" id="tab"><button data-v="roster">Musicians</button><button data-v="setup">Layout</button></div>
+<div class="pane" id="roster">
+<div class="row"><input id="newName" placeholder="Add a musician" aria-label="Musician name"></div>
+<div class="row"><select id="newSec" aria-label="Instrument"></select><button id="add" class="go fix">Add</button></div>
+<details><summary>Paste a list</summary>
+<p>One person per line, with the instrument after a comma or tab. Lines without an instrument use the one chosen above.</p>
+<textarea id="paste" rows="6" aria-label="Musician list" placeholder="Name, violin 1&#10;Name, cello"></textarea>
+<div class="row" style="margin-top:8px"><button id="doPaste">Add everyone</button></div></details>
+<div class="row" style="margin-top:12px"><button id="fill" class="go">Fill empty chairs</button><button id="clear">Clear chairs</button></div>
+<div id="men"></div>
+</div>
+<div class="pane" id="setup" hidden></div>
+</aside>
+<dialog id="dlg"></dialog>
+<div id="ghost" hidden></div><div id="toast" role="status" hidden></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Math.random().toString(36).slice(2,10),PI=Math.PI,copy=o=>JSON.parse(JSON.stringify(o));
+// key: name, abbreviation, colour, kind (s strings, b basses, w winds in rows, k keyboards/harp, p percussion)
+const SEC={v1:['Violin 1','Vln I','#f7b8ae','s'],v2:['Violin 2','Vln II','#fbd9a5','s'],va:['Viola','Vla','#d7c3f0','s'],vc:['Cello','Vc','#a9d3f2','s'],cb:['Double bass','Cb','#9fb6e6','b'],
+fl:['Flute','Fl','#c5ecd9','w'],ob:['Oboe','Ob','#a6ddc6','w'],cl:['Clarinet','Cl','#d8eda9','w'],bn:['Bassoon','Bn','#bcd589','w'],sx:['Saxophone','Sax','#f3e58c','w'],
+hn:['Horn','Hn','#ffe08a','w'],tp:['Trumpet','Tpt','#ffd15c','w'],tb:['Trombone','Tbn','#f5bd62','w'],eu:['Euphonium','Euph','#eec08f','w'],tu:['Tuba','Tba','#dfae78','w'],
+hp:['Harp','Hp','#f5c6e0','k'],pn:['Piano','Pno','#e8d3df','k'],ti:['Timpani','Timp','#d6d0cc','p'],pc:['Percussion','Perc','#ebe6e1','p'],so:['Soloist','Solo','#ffffff','x']};
+const ALIAS=[['cb',/double ?bass|contrabass$|string bass|nagybogo|bogo|^cb$|^bass$/],['bn',/bassoon|fagott|^bn$|^fg$/],['va',/viola|bracsa|^vla$|^va$/],['vc',/cello|csello|^vc$/],
+['v2',/(violin|vln|hegedu|vl).*(2|ii|second|masod)|(2|ii|second|masod).*(violin|vln|hegedu)/],['v1',/violin|vln|hegedu/],['fl',/flute|piccolo|fuvola|^fl$/],['ob',/oboe|oboa|english horn|cor anglais|angolkurt|^ob$/],
+['cl',/clarinet|klarinet|^cl$/],['sx',/sax|szaxofon/],['hn',/horn|kurt|^hn$/],['tp',/trumpet|trombita|cornet|^tpt?$/],['tb',/trombone|harsona|puzon|^tbn?$/],['eu',/euph|baritone|eufonium/],['tu',/tuba|^tba$/],
+['hp',/harp|harfa/],['pn',/piano|celest|keyboard|zongora/],['ti',/timp|ustdob/],['pc',/perc|drum|utos|uto$/],['so',/solo|szolista/]];
+const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f.]/g,'').trim(),secOf=s=>ALIAS.find(a=>a[1].test(plain(s)))?.[0];
+const ORDERS={std:['Violin 1, violin 2, viola, cello',['v1','v2','va','vc']],mid:['Violin 1, violin 2, cello, viola',['v1','v2','vc','va']],anti:['Violins opposite: violin 1, cello, viola, violin 2',['v1','vc','va','v2']]};
+const ROWS={fl:1,ob:1,cl:2,bn:2,sx:3,hn:3,tp:3,tb:3,eu:3,tu:3};
+const TPL=[['Symphony orchestra',{v1:14,v2:12,va:10,vc:8,cb:6,fl:3,ob:3,cl:3,bn:3,hn:4,tp:3,tb:3,tu:1,hp:1,ti:1,pc:3}],['Chamber orchestra',{v1:8,v2:6,va:4,vc:4,cb:2,fl:2,ob:2,cl:2,bn:2,hn:2,tp:2,ti:1}],
+['String orchestra',{v1:8,v2:7,va:5,vc:5,cb:2}],['Wind band',{fl:6,ob:2,cl:10,bn:2,sx:5,hn:4,tp:6,tb:4,eu:2,tu:2,ti:1,pc:4},{fl:1,ob:1,cl:2,bn:3,sx:3,hn:3,tp:4,tb:4,eu:4,tu:4}]];
+// default sizes in metres for things that are not chairs
+const KIT={podium:['Podium',1.2,1],timp:['Timpani',2.4,1.1],bassdrum:['Bass drum',.9,.6],snare:['Snare drum',.5,.5],mallet:['Mallets',1.7,.75],cymbal:['Cymbals',.55,.55],table:['Percussion table',1,.6],harp:['Harp',.6,1],piano:['Grand piano',1.55,2.1],riser:['Riser',4,1.5],block:['Blocked area',1,1],text:['Note',2,.4]};
+
+function generate(c){ // builds chairs and equipment; conductor stands at 0,0 and upstage is negative y
+  const n=k=>+c.counts[k]||0,out=[],sp=+c.sp||.95,gap=+c.gap||1.3,order=ORDERS[c.order]?.[1]||ORDERS.std[1];
+  const at=(r,a)=>({x:r*Math.cos(a),y:-r*Math.sin(a),rot:90-a*180/PI});
+  const seat=(s,r,a,d)=>{const o={id:uid(),t:'seat',s,...at(r,a),st:d||uid(),g:1};out.push(o);return o};
+  const kit=(t,r,a,o)=>{const k={id:uid(),t,...at(r,a),w:KIT[t][1],h:KIT[t][2],g:1};if(o)o.l=k.l=k.id;out.push(k)};
+  kit('podium',0,PI/2);
+  const pitch=2*sp+.12,left={},rem=Object.fromEntries(order.map(k=>[k,Math.ceil(n(k)/2)])),done={};
+  const total=()=>order.reduce((a,k)=>a+rem[k],0),any=total()>0;
+  let inner=0,open=0,r=Math.max(2.4,order.filter(k=>rem[k]).length*pitch/PI),R=r-gap;
+  order.forEach((k,i)=>{left[k]=i<2;done[k]=0});
+  while(total()){
+    const cap=Math.max(order.filter(k=>rem[k]).length,Math.floor(PI*r/pitch)),T=total(),take={};let used=0;
+    if(T<=cap)order.forEach(k=>take[k]=rem[k]);
+    else{order.forEach(k=>{take[k]=rem[k]?Math.max(1,Math.floor(cap*rem[k]/T)):0;used+=take[k]});
+      while(used>cap){const k=order.reduce((a,b)=>take[b]>take[a]?b:a);take[k]--;used--}
+      while(used<cap){const k=order.filter(k=>rem[k]>take[k]).reduce((a,b)=>rem[b]/(take[b]+1)>rem[a]/(take[a]+1)?b:a);take[k]++;used++}}
+    const count=order.reduce((a,k)=>a+take[k],0),step=count>=cap*.8?PI/count:pitch/r,half=sp/2/r;
+    let L=PI-step/2,Rt=step/2;
+    const desk=(k,a)=>{const d=uid();for(const e of[1,-1])if(done[k]<n(k)){seat(k,r,a+(left[k]?e:-e)*half,d);done[k]++}rem[k]--};
+    order.filter(k=>left[k]).forEach(k=>{for(let i=take[k];i--;L-=step)desk(k,L)});
+    order.filter(k=>!left[k]).reverse().forEach(k=>{for(let i=take[k];i--;Rt+=step)desk(k,Rt)});
+    // a part-filled last row leaves its centre free, so the winds can move in
+    open=count<cap*.8?Math.min(L+step/2-PI/2,PI/2-Rt+step/2):0;inner=r;R=r;r+=gap;
+  }
+  const base=R+gap+.1,side=order.indexOf('vc')>1?0:PI,dir=side?-1:1;let far=R;
+  { // basses behind the cellos
+    let i=0,rr=base,a=.1,d;while(i<n('cb')){if(a>.6){rr+=gap;a=.1}if(!(i%2))d=uid();seat('cb',rr,side+dir*a,d);far=Math.max(far,rr);a+=1.12/rr;i++}}
+  { // harp and piano on the other side
+    let a=.12;for(const k of['hp','pn'])for(let i=n(k);i--;){const rr=base+(k=='hp'?.5:1.8);if(k=='pn')a=Math.max(a,.16);const t=(side?0:PI)-(side?-1:1)*a;kit(k=='hp'?'harp':'piano',rr-(k=='hp'?.85:1.55),t,seat(k,rr,t));a+=(k=='hp'?1.5:2.2)/rr;far=Math.max(far,rr)}}
+  const row1=[1,2,3,4,5].map(w=>Object.keys(SEC).filter(k=>SEC[k][3]=='w'&&(c.rows[k]||ROWS[k])==w).reduce((a,k)=>a+n(k),0)).find(Boolean)||0;
+  r=row1&&open>(row1*(sp+.08)/2+.35)/inner?inner+.1:base;const S=any?1.75:PI*.96;
+  for(const w of[1,2,3,4,5]){const list=Object.keys(SEC).filter(k=>SEC[k][3]=='w'&&(c.rows[k]||ROWS[k])==w).flatMap(k=>Array(n(k)).fill(k));
+    if(!list.length)continue;const p=sp+.08;r=Math.max(r,list.length*p/S);let a=PI/2+(list.length-1)*p/r/2;
+    list.forEach(k=>{seat(k,r,a);a-=p/r});far=Math.max(far,r);R=r;r+=gap}
+  const perc=[...Array(n('ti')).fill('ti'),...Array(n('pc')).fill('pc')];
+  if(perc.length){const wd=k=>k=='ti'?3.1:1.9,W=perc.reduce((a,k)=>a+wd(k),0);r=Math.max(r+.9,W/S);let a=PI/2+W/r/2,j=0;
+    perc.forEach(k=>{a-=wd(k)/r/2;const o=seat(k,r,a);if(k=='pc')o.st='';kit(k=='ti'?'timp':['bassdrum','snare','mallet','cymbal'][j++%4],r-.95,a,o);a-=wd(k)/r/2})}
+  out.forEach(o=>{for(const f of['x','y','rot'])o[f]=Math.round(o[f]*1000)/1000});
+  return out}
+const PLAYS={timp:'ti',harp:'hp',piano:'pn'};
+// charts saved by earlier versions: join instruments to their nearest player, and give rows their lines
+function adopt(c){c.lines??=railsFor(c);c.items.forEach(k=>{if(!PLAYS[k.t]||k.l!==undefined)return;const d=o=>Math.hypot(o.x-k.x,o.y-k.y),o=c.items.filter(o=>o.t=='seat'&&o.s==PLAYS[k.t]&&!o.l&&d(o)<3).sort((a,b)=>d(a)-d(b))[0];if(o)o.l=k.l=k.id});return c}
+// ---------- row lines: a circular arc from a (left) to b (right), h = how far its middle rises upstage
+function rail(L){const dx=L.bx-L.ax,dy=L.by-L.ay,n=Math.hypot(dx,dy)||1e-6,T=[dx/n,dy/n],N=[T[1],-T[0]],mx=(L.ax+L.bx)/2,my=(L.ay+L.by)/2,s=L.h<0?-1:1,h=Math.abs(L.h);
+  if(h<.02)return{len:n,at:u=>({x:L.ax+dx*u,y:L.ay+dy*u,rot:Math.atan2(N[0],-N[1])*180/PI}),near:(x,y)=>Math.min(1,Math.max(0,((x-L.ax)*T[0]+(y-L.ay)*T[1])/n))};
+  const R=(n*n/4+h*h)/2/h,half=2*Math.atan(2*h/n),V=[N[0]*s,N[1]*s],cx=mx+V[0]*(h-R),cy=my+V[1]*(h-R);
+  return{len:2*R*half,at:u=>{const f=(2*u-1)*half,rx=V[0]*Math.cos(f)+T[0]*Math.sin(f),ry=V[1]*Math.cos(f)+T[1]*Math.sin(f);return{x:cx+R*rx,y:cy+R*ry,rot:Math.atan2(rx*s,-ry*s)*180/PI}},
+    near:(x,y)=>Math.min(1,Math.max(0,(Math.atan2((x-cx)*T[0]+(y-cy)*T[1],(x-cx)*V[0]+(y-cy)*V[1])/half+1)/2))}}
+const railPath=(L,F)=>{const q=rail(L);return'M'+[...Array(49)].map((_,i)=>{const p=q.at(i/48);return(p.x*F).toFixed(3)+' '+(p.y*F).toFixed(3)}).join('L')};
+// one line under every row that curves around the podium
+function railsFor(c){const rows=[];c.items.filter(o=>o.t=='seat').forEach(o=>{const d=Math.hypot(o.x,o.y),a=Math.atan2(-o.y,o.x);if(d<1.5)return;(rows.find(q=>Math.abs(q.d-d)<.04)||(rows.push({d,l:[]}),rows.at(-1))).l.push([o,a<-PI/2?a+2*PI:a])});
+  return rows.filter(q=>q.l.length>1||SEC[q.l[0][0].s]?.[3]=='p').map(q=>{const v=q.l.map(x=>x[1]),A=Math.max(...v)+.8/q.d,B=Math.min(...v)-.8/q.d,D=q.d,L={id:uid(),ax:D*Math.cos(A),ay:-D*Math.sin(A),bx:D*Math.cos(B),by:-D*Math.sin(B),h:D*(1-Math.cos((A-B)/2)),g:1};
+    q.l.forEach(([o,a])=>{o.r=L.id;o.u=(A-a)/(A-B)});return L})}
+function autoStage(c){if(c.pts)return;let w=6,d=4;c.items.forEach(o=>{w=Math.max(w,Math.abs(o.x)+1);d=Math.max(d,1-o.y)});c.w=Math.ceil(w*2);c.d=Math.ceil(d+1.5)}
+function make(name,counts,rows){const c={id:uid(),name,counts:{...counts},rows:{...ROWS,...rows},order:'std',sp:.95,gap:1.3,items:[],away:[],at:Date.now()};c.items=generate(c);c.lines=railsFor(c);autoStage(c);return c}
+
+// ---------- state
+let charts={},men={},cur=null,sel=new Set(),armed=null,mode='people',labels='names',flip=false,view=null,hist=[],fut=[],db=null,dl=null,drag=null,keep=true;
+const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('seat.'+k);localStorage.setItem('seat.'+k,v)}catch{return null}};
+const seats=()=>cur.items.filter(o=>o.t=='seat'),byId=i=>cur.items.find(o=>o.id==i),picked=()=>cur.items.filter(o=>sel.has(o.id));
+// selecting one linked thing selects its partners
+const grow=()=>{const l=new Set(picked().map(o=>o.l).filter(Boolean));cur.items.forEach(o=>{if(l.has(o.l))sel.add(o.id)})};
+// each selected thing, with anything linked to it carried along rigidly
+const units=()=>{const p=picked().sort((a,b)=>(b.t=='seat')-(a.t=='seat')),done=new Set(),u=[];p.forEach(o=>{if(done.has(o.id))return;const f=o.l?p.filter(q=>q!=o&&q.l==o.l):[];[o,...f].forEach(q=>done.add(q.id));u.push([o,f])});return u};
+function put([o,f],x,y,rot){const t=(rot-o.rot)*PI/180,C=Math.cos(t),S=Math.sin(t);f.forEach(q=>{const a=q.x-o.x,b=q.y-o.y;q.x=x+a*C-b*S;q.y=y+a*S+b*C;q.rot+=rot-o.rot});o.x=x;o.y=y;o.rot=rot}
+let lsel=null,lineSec='fl',lineN=1;
+const lineOf=i=>cur.lines?.find(l=>l.id==i),team=o=>[o,o.l?cur.items.filter(q=>q!=o&&q.l==o.l):[]],onLine=L=>cur.items.filter(o=>o.r==L.id).sort((a,b)=>a.u-b.u);
+function stick(u,L,at){const q=rail(L),v=Math.min(1,Math.max(0,at/q.len)),p=q.at(v);put(u,p.x,p.y,p.rot);u[0].r=L.id;u[0].u=v}
+// change a line and carry its chairs with it
+function bend(L,to){const a=rail(L),l=onLine(L);Object.assign(L,to);const b=rail(L);l.forEach(o=>{const p=b.at(o.u);put(team(o),p.x,p.y,p.rot+o.rot-a.at(o.u).rot)})}
+const wide=o=>Math.max((+cur.sp||.95)+.03,...team(o)[1].map(k=>k.w+.1));
+function pack(L,full){const l=onLine(L),q=rail(L),W=l.reduce((a,o)=>a+wide(o),0),gap=full||W>q.len?(q.len-W)/Math.max(1,l.length):0;let s=(q.len-W-gap*l.length)/2;l.forEach(o=>{const w=wide(o)+gap;stick(team(o),L,s+w/2);s+=w});return W<=q.len+.01}
+function spawn(s,x,y,rot){const o={id:uid(),t:'seat',s,x,y,rot,st:s=='pc'||s=='ti'?'':uid()},k=Object.keys(PLAYS).find(k=>PLAYS[k]==s);cur.items.push(o);
+  if(k){const q={timp:.95,harp:.85,piano:1.55}[k],t=rot*PI/180,i=uid();o.l=i;cur.items.push({id:i,l:i,t:k,x:x-Math.sin(t)*q,y:y+Math.cos(t)*q,rot,w:KIT[k][1],h:KIT[k][2]})}return o}
+// put a new chair in the free spot nearest its own section, or nearest the middle
+function seatOnLine(L,s){const q=rail(L),l=onLine(L),p=q.at(.5),o=spawn(s,p.x,p.y,p.rot),w=wide(o),own=l.filter(x=>x.s==s).map(x=>x.u*q.len),goal=own.length?own.at(-1):q.len/2;let best=null;
+  for(let a=w/2;a<=q.len-w/2+.001;a+=.05)if(l.every(x=>Math.abs(x.u*q.len-a)>=(w+wide(x))/2-.03)&&(best===null||Math.abs(a-goal)<Math.abs(best-goal)-.001))best=a;
+  if(best!==null){stick(team(o),L,best);return true}
+  stick(team(o),L,own.length?Math.min(q.len,own.at(-1)+.01):q.len);return pack(L,true)}
+const man=o=>o.p&&men[o.p];
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,3200)}
+
+// ---------- saving: shared database when published, this browser otherwise
+let file=null,stuck=false; // file: running inside the desktop program, which keeps everything in one file
+const dirty=new Map();let saving=false,timer;
+function queue(kind,id){dirty.set(kind+'/'+id,1);$('status').textContent='Saving…';clearTimeout(timer);timer=setTimeout(flush,500)}
+async function flush(){
+  if(stuck)return;if(saving||drag)return void(timer=setTimeout(flush,400));saving=true;
+  try{
+    if(file){const keys=new Map(dirty),a=await fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json','X-Rev':file.rev},body:JSON.stringify({charts,men})});
+      if(a.status==409){stuck=true;$('status').textContent='Not saved: changed in another window. Reload this page.';saving=false;return}
+      if(!a.ok)throw new Error('Save failed: '+a.status);file.rev=a.headers.get('X-Rev');keys.forEach((v,k)=>{if(dirty.get(k)===v)dirty.delete(k)})}
+    else if(!db){localStorage.setItem('seat.charts',JSON.stringify(charts));localStorage.setItem('seat.men',JSON.stringify(men));dirty.clear()}
+    else for(const k of[...dirty.keys()]){const[kind,id]=k.split('/'),v=(kind=='charts'?charts:men)[id];
+      const stamp=dirty.get(k);if(v){v.rev=uid();await db.doc(k).set(copy(v))}else await db.doc(k).delete();
+      if(dirty.get(k)===stamp)dirty.delete(k);}
+    $('status').textContent=dirty.size?'Saving…':db?'Saved':file?'Saved on this computer':'Saved in this browser';
+    if(dirty.size)timer=setTimeout(flush,300);
+  }catch(e){console.error(e);$('status').textContent='Not saved. Retrying…';timer=setTimeout(flush,8000)}
+  saving=false}
+// a number per edit, so an edit made while a save is on its way is saved again
+let tick=1;const mark=(kind,id)=>{queue(kind,id);dirty.set(kind+'/'+id,++tick)};
+const saveChart=()=>{cur.at=Date.now();mark('charts',cur.id)},saveMan=id=>mark('men',id);
+// anything moved off its line by another tool lets go of it
+function settle(){cur.items.forEach(o=>{if(!o.r)return;const L=lineOf(o.r),p=L&&rail(L).at(o.u);if(!p||Math.hypot(p.x-o.x,p.y-o.y)>.03)o.r=''})}
+function edit(f){hist.push(JSON.stringify(cur));if(hist.length>80)hist.shift();fut=[];f(cur);settle();saveChart();draw()}
+function step(from,to){if(!from.length)return;to.push(JSON.stringify(cur));cur=JSON.parse(from.pop());charts[cur.id]=cur;sel=new Set([...sel].filter(byId));saveChart();draw()}
+function open(id){cur=adopt(charts[id]);mode='people';pen=null;lsel=null;spot={};sel.clear();hist=[];fut=[];armed=null;view=null;pref('open',id);if($('dlg').open)$('dlg').close();draw()}
+
+// ---------- stage outline: corners in metres, b = how far the wall after a corner bows outward
+let pen=null,spot={},snap=+pref('snap')||.1;
+const cm=v=>Math.round(v*100)/100,grid=v=>cm(Math.round(v/snap)*snap),metres=v=>cm(v)+' m';
+const pts=c=>c.pts||[{x:-c.w/2,y:1.5},{x:-c.w/2,y:1.5-c.d},{x:c.w/2,y:1.5-c.d},{x:c.w/2,y:1.5}];
+const bounds=l=>[Math.min(...l.map(p=>p.x)),Math.min(...l.map(p=>p.y)),Math.max(...l.map(p=>p.x)),Math.max(...l.map(p=>p.y))];
+const area=l=>l.reduce((a,p,i)=>{const q=l[(i+1)%l.length];return a+p.x*q.y-q.x*p.y},0)/2;
+function wall(l,i){const a=l[i],b=l[(i+1)%l.length],n=Math.hypot(b.x-a.x,b.y-a.y)||1e-6,s=area(l)>0?1:-1;return{a,b,n,nx:s*(b.y-a.y)/n,ny:-s*(b.x-a.x)/n}}
+const flat=l=>l.flatMap((p,i)=>{if(!p.b)return[p];const w=wall(l,i);return[...Array(16)].map((_,j)=>{const t=j/16,h=4*t*(1-t)*p.b;return{x:p.x+(w.b.x-p.x)*t+w.nx*h,y:p.y+(w.b.y-p.y)*t+w.ny*h}})});
+const inside=(p,l)=>{let r=false;for(let i=0,j=l.length-1;i<l.length;j=i++){const a=l[i],b=l[j];if(a.y>p.y!=b.y>p.y&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)r=!r}return r};
+const corners=(o,full)=>{const w=(o.t=='seat'?full===1?.82:.64:o.w)/2,h=(o.t=='seat'?full===1?.76:.6:o.h)/2,t=o.rot*PI/180,C=Math.cos(t),S=Math.sin(t);return[[-w,-h],[w,-h],[w,h],[-w,h]].map(([x,y])=>({x:o.x+x*C-y*S,y:o.y+x*S+y*C}))};
+const apart=(A,B)=>[A,B].some(P=>[0,1].some(i=>{const nx=P[i+1].y-P[i].y,ny=P[i].x-P[i+1].x,f=Q=>Q.map(p=>p.x*nx+p.y*ny),a=f(A),b=f(B);return Math.max(...a)<=Math.min(...b)+1e-6||Math.max(...b)<=Math.min(...a)+1e-6}));
+function fits(c,l){ // what hangs over the edge, and what stands in the same place
+  const poly=flat(l||pts(c)),out=new Set(),hit=new Set(),it=c.items.filter(o=>o.t!='text').map(o=>[o,corners(o),o.t=='seat'?.45:Math.hypot(o.w,o.h)/2]);
+  it.forEach(([o])=>{if(o.t!='block'&&corners(o,1).some(p=>!inside({x:p.x+(o.x-p.x)*.001,y:p.y+(o.y-p.y)*.001},poly)))out.add(o.id)});
+  for(let i=0;i<it.length;i++)for(let j=i+1;j<it.length;j++){const[a,A,ra]=it[i],[b,B,rb]=it[j];if(a.t=='riser'||b.t=='riser'||a.l&&a.l==b.l||a.t=='block'&&b.t=='block'||Math.hypot(a.x-b.x,a.y-b.y)>ra+rb||apart(A,B))continue;hit.add(a.id);hit.add(b.id)}
+  return{out,hit}}
+const fitText=c=>{const f=fits(c);return[f.out.size?f.out.size+(f.out.size>1?' items do':' item does')+' not fit on the stage.':'',f.hit.size?f.hit.size+' items overlap.':''].filter(Boolean).join(' ')};
+function closePen(){if(!pen)return;if(pen.pts.length<3)return toast('Place at least three corners first.');const l=pen.pts;pen=null;edit(c=>c.pts=l);view=null;draw()}
+function setWall(c,i,len){ // the far corner moves; a wall at a right angle to this one moves with it
+  const l=c.pts=copy(pts(c)),w=wall(l,i),n=l.length,dx=(w.b.x-w.a.x)/w.n*(len-w.n),dy=(w.b.y-w.a.y)/w.n*(len-w.n),v=wall(l,(i+1)%n);
+  const square=n>3&&Math.abs(((w.b.x-w.a.x)*(v.b.x-v.a.x)+(w.b.y-w.a.y)*(v.b.y-v.a.y))/w.n/v.n)<.02;for(const p of square?[w.b,v.b]:[w.b]){p.x=cm(p.x+dx);p.y=cm(p.y+dy)}}
+
+// ---------- drawing
+const SCREEN={floor:'var(--floor)',plank:'var(--plank)',mark:'var(--mark)',sel:'var(--sel)',lab:'var(--field)',labt:'var(--ink)'},PAPER={floor:'#fff',plank:'#fff',mark:'#1d1d1f',sel:'none',lab:'#fff',labt:'#1d1d1f'};
+function kitArt(o,m){const w=o.w,h=o.h,L=`stroke="${m}" stroke-width=".035"`,R=(f,rx=.06)=>`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${rx}" fill="${f}" ${L}/>`;
+  switch(o.t){
+    case'podium':return R('#1d1d1f')+`<path d="M-.3 ${-h/2-.12}h.6" ${L.replace(".035",".07")}/>`;
+    case'timp':return[[-.9,-.18,.36],[-.32,.16,.34],[.32,.16,.31],[.88,-.18,.28]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#c9793f" ${L}/><circle cx="${x}" cy="${y}" r="${r-.07}" fill="#fbf3e4"/>`).join('');
+    case'bassdrum':return R('#c9793f')+`<rect x="${-w/2}" y="-.17" width="${w}" height=".34" fill="#fbf3e4"/>`;
+    case'snare':return`<circle r="${w/2}" fill="#c8ccd0" ${L}/><circle r="${w/2-.06}" fill="#fff"/>`;
+    case'cymbal':return`<circle r="${w/2}" fill="#e6b93e" ${L}/><circle r=".08" fill="#b98c1d"/>`;
+    case'mallet':return`<path d="M${-w/2} ${-h/2}L${w/2} ${-h/4}V${h/4}L${-w/2} ${h/2}Z" fill="#6d3f24" ${L}/>`+[...Array(9)].map((_,i)=>`<rect x="${-w/2+.06+i*(w-.1)/9}" y="${-h/2+.12+i*.013}" width="${w/9-.05}" height="${h-.24-i*.026}" fill="#d9a066"/>`).join('');
+    case'harp':return`<path d="M-.18 .45L.2 .45L.28 -.35Q.05 -.12 -.18 -.45Z" fill="#e6b93e" ${L}/><path d="M-.08 .38V-.28M.02 .38V-.2M.12 .38V-.2" ${L.replace(".035",".015")}/>`;
+    case'piano':return`<path d="M${-w/2} ${-h/2}H${w/2}V${-h/2+.7}C${w/2} .2 .15 .1 .1 ${h/2-.3}Q0 ${h/2} ${-w/4} ${h/2}Q${-w/2} ${h/2} ${-w/2} ${h/2-.4}Z" fill="#241d1c" ${L}/><rect x="${-w/2+.1}" y="${-h/2+.05}" width="${w-.2}" height=".18" fill="#fff"/>`;
+    case'table':return R('#e9e2d8');
+    case'block':return R('#4a403d',.02)+`<path d="M${-w/2} ${-h/2}L${w/2} ${h/2}M${w/2} ${-h/2}L${-w/2} ${h/2}" stroke="#a99a94" stroke-width=".03"/>`;
+    case'riser':return R('#ffffff66',.02)+`<rect x="${-w/2+.07}" y="${-h/2+.07}" width="${w-.14}" height="${h-.14}" fill="none" ${L.replace(".035",".02")} stroke-dasharray=".12 .08"/>`}
+  return''}
+// a name in up to three short lines, breaking at spaces and hyphens
+function wrap(n){const w=n.trim().match(/[^\s-]+-?/g)||[n],l=[];w.forEach((t,i)=>{const p=l.at(-1);if(p!==undefined&&(l.length>2||(i>1&&(p+' '+t).length<9)))l[l.length-1]=p+(p.endsWith('-')?'':' ')+t;else l.push(t)});return l.map(t=>t.length>13?t.slice(0,12)+'…':t)}
+// the length of a wall, set just outside it
+function tag(l,i,F,z,P,on){const w=wall(l,i),t=metres(w.n),W=z*(t.length*.56+.7),off=(l[i].b||0)+z*1.8+Math.abs(w.nx)*W*.32,x=((w.a.x+w.b.x)/2+w.nx*off)*F,y=((w.a.y+w.b.y)/2+w.ny*off)*F;return`<g data-len="${i}" transform="translate(${x.toFixed(3)} ${y.toFixed(3)})"><rect x="${-W/2}" y="${-z*.75}" width="${W}" height="${z*1.5}" rx="${z*.4}" fill="${on?P.sel:P.lab}"/><text y="${z*.35}" font-size="${z}" font-weight="600" text-anchor="middle" fill="${on?'#fff':P.labt}">${t}</text></g>`}
+function art(c,P,o={}){
+  const F=flip?-1:1,T=s=>`translate(${(s.x*F).toFixed(3)} ${(s.y*F).toFixed(3)})`,rot=s=>`rotate(${s.rot+(flip?180:0)})`,nums={},desks={};let h='';
+  const base=o.pts||pts(c),poly=flat(base),b=bounds(poly.map(p=>({x:p.x*F,y:p.y*F}))),D='M'+poly.map(p=>`${(p.x*F).toFixed(3)} ${(p.y*F).toFixed(3)}`).join('L')+'Z',clip=uid(),bad=o.still?new Set():(f=>new Set([...f.out,...f.hit]))(fits(c,base));
+  if(poly.length>2)h+=`<path data-floor="1" d="${D}" fill="${P.floor}" stroke="${P==PAPER?'#777':'#b4b4ae'}" stroke-width=".04"/>`;
+  if(P==SCREEN&&poly.length>2){let g='';if(mode=='stage'&&!o.mini){for(let x=Math.ceil(b[0]);x<=b[2];x++)g+=`M${x} ${b[1]}V${b[3]}`;for(let y=Math.ceil(b[1]);y<=b[3];y++)g+=`M${b[0]} ${y}H${b[2]}`}
+    h+=`<clipPath id="${clip}"><path d="${D}"/></clipPath><path pointer-events="none" clip-path="url(#${clip})" d="${g}" stroke="${P.plank}" stroke-width="${mode=='stage'&&!o.mini?.045:.025}"/>`}
+  if(c.meas!==false&&!o.mini&&mode!='stage'||P==PAPER&&c.meas!==false)base.forEach((_,i)=>h+=tag(base,i,F,.34,P));
+  if(mode=='chairs'&&P==SCREEN&&!o.mini)(c.lines||[]).forEach(L=>{const d=railPath(L,F),on=lsel==L.id||drag?.hot==L.id;h+=`<path data-l="${L.id}" d="${d}" fill="none" stroke="transparent" stroke-width=".5"/><path pointer-events="none" d="${d}" fill="none" stroke="${on?'var(--sel)':'var(--rail)'}" stroke-width="${on?.07:.045}" stroke-linecap="round"/>`});
+  const warn=(i,w,H)=>bad.has(i.id)?['#fff','#000'].map((f,j)=>`<rect pointer-events="none" x="${-w/2-.07}" y="${-H/2-.07}" width="${w+.14}" height="${H+.14}" rx=".12" fill="none" stroke="${f}" stroke-width=".07" ${j?'stroke-dasharray=".16 .12"':''}/>`).join(''):'',badge=i=>bad.has(i.id)?`<g pointer-events="none" transform="translate(.36 -.36)"><circle r=".19" fill="#000" stroke="#fff" stroke-width=".04"/><path d="M0 -.1v.11M0 .09v.01" stroke="#fff" stroke-width=".06" stroke-linecap="round"/></g>`:'';
+  const txt=(s,y,z,w=500,f='#1d1d1f')=>`<text y="${y}" font-size="${z}" font-weight="${w}" fill="${f}" text-anchor="middle">${esc(s)}</text>`;
+  const order=[...c.items.filter(i=>i.t=='riser'),...c.items.filter(i=>i.t!='riser'&&i.t!='seat')];
+  order.forEach(i=>{const s=sel.has(i.id)&&!o.still;
+    h+=`<g data-i="${i.id}"${bad.has(i.id)?' class="bad"':''} transform="${T(i)}"><g transform="${i.t=='text'?'':rot(i)}">${s?`<rect x="${-i.w/2-.1}" y="${-i.h/2-.1}" width="${i.w+.2}" height="${i.h+.2}" rx=".1" fill="none" stroke="${P.sel}" stroke-width=".07"/>`:''}${i.t=='text'?`<rect x="${-i.w/2}" y="${-i.h/2}" width="${i.w}" height="${i.h}" fill="#fff0"/>`:kitArt(i,P.mark)+warn(i,i.w,i.h)}</g>${i.t=='text'?txt(i.n||'Note',.1,.32,600,P.mark):i.n?txt(i.n,i.t=='riser'?i.h/2-.15:.07,.2,500,i.t=='block'?'#fff':P.mark):''}${badge(i)}</g>`});
+  c.items.forEach(i=>{if(i.t=='seat'&&i.st)(desks[i.st]??=[]).push(i)});
+  Object.values(desks).forEach(d=>{const x=d.reduce((a,b)=>a+b.x,0)/d.length,y=d.reduce((a,b)=>a+b.y,0)/d.length,q=d.reduce((a,b)=>[a[0]-Math.sin(b.rot*PI/180),a[1]+Math.cos(b.rot*PI/180)],[0,0]),l=Math.hypot(...q)||1;
+    const s={x:x+q[0]/l*.6,y:y+q[1]/l*.6,rot:Math.atan2(-q[0],q[1])*180/PI};h+=`<path transform="${T(s)} ${rot(s)}" d="M-.24 0H.24" stroke="${P.mark}" stroke-width=".07" stroke-linecap="round"/>`});
+  c.items.forEach(i=>{if(i.t!='seat')return;const S=SEC[i.s]||SEC.so,n=nums[i.s]=(nums[i.s]||0)+1,m=men[i.p],on=(sel.has(i.id)||o.over==i.id)&&!o.still;let t;
+    const inst=i.n||S[1]+' '+n;
+    if(o.mini)t='';
+    else if(labels=='names'&&m)t=wrap(m.name).map((l,j,a)=>txt(l,.07+(j-(a.length-1)/2)*(a.length>2?.19:.22),Math.min(a.length>2?.18:.215,.88/(Math.max(l.length,1)*.53)),j?600:500)).join('');
+    else t=txt(inst,.07,Math.min(.2,.8/(inst.length*.52)),500,labels=='names'?'#1d1d1fa8':'#1d1d1f');
+    h+=`<g data-i="${i.id}"${bad.has(i.id)?' class="bad"':''} data-seat="1" transform="${T(i)}"><g transform="${rot(i)}"><rect x="-.41" y="-.38" width=".82" height=".76" rx=".2" fill="#fff"/><rect x="-.41" y="-.38" width=".82" height=".76" rx=".2" fill="${S[2]}" ${!m&&labels=='names'&&!o.mini?'fill-opacity=".62"':''} stroke="${on?P.sel:P.mark}" stroke-width="${on?.09:.03}"/><path d="M-.27 -.41H.27" stroke="${on?P.sel:P.mark}" stroke-width=".08" stroke-linecap="round"/>${warn(i,.82,.76)}</g>${t}${badge(i)}</g>`});
+  return h}
+function box(c){const F=flip?-1:1,b=bounds([...flat(pts(c)),...c.items.flatMap(corners),...(mode=='chairs'&&c==cur&&lineOf(lsel)?[0,.25,.75,1].map(rail(lineOf(lsel)).at).concat((p=>({x:p.x+Math.sin(p.rot*PI/180)*.8,y:p.y-Math.cos(p.rot*PI/180)*.8}))(rail(lineOf(lsel)).at(.5))):[])].map(p=>({x:p.x*F,y:p.y*F}))),m=c.meas===false&&mode!='stage'?.4:1.5,k=mode=='stage'?(b[2]-b[0])/Math.max(120,stage.clientWidth-150):0,mx=Math.max(m,75*k),my=Math.max(m,42*k);return[b[0]-mx,b[1]-my,b[2]-b[0]+2*mx,b[3]-b[1]+2*my]}
+function outline(){ // corners, walls and lengths to grab while drawing the stage
+  const F=flip?-1:1,k=1/(stage.getScreenCTM()?.a||40),l=pen?[...pen.pts,...(pen.h&&!pen.shut?[pen.h]:[])]:pts(cur),P=(p,q)=>`${p.x*F} ${p.y*F}L${q.x*F} ${q.y*F}`;let h='';
+  l.forEach((p,i)=>{if(pen&&i==l.length-1)return;const w=wall(l,i),on=!pen&&spot.e==i;
+    const C=p.b?[...Array(17)].map((_,j)=>{const t=j/16,H=4*t*(1-t)*p.b;return`${(p.x+(w.b.x-p.x)*t+w.nx*H)*F} ${(p.y+(w.b.y-p.y)*t+w.ny*H)*F}`}).join('L'):P(w.a,w.b);
+    h+=`<path data-e="${i}" d="M${C}" fill="none" stroke="transparent" stroke-width="${18*k}"/><path pointer-events="none" d="M${C}" fill="none" stroke="${on?'var(--sel)':'var(--ink)'}" stroke-width="${(on?5:3)*k}"/>`;
+    if(!pen&&w.n/k>70){const x=((w.a.x+w.b.x)/2+w.nx*(p.b||0))*F,y=((w.a.y+w.b.y)/2+w.ny*(p.b||0))*F;h+=`<g data-mid="${i}"><circle cx="${x}" cy="${y}" r="${14*k}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${8*k}" fill="var(--bg)" stroke="var(--ink)" stroke-width="${1.5*k}"/><path d="M${x-4*k} ${y}h${8*k}M${x} ${y-4*k}v${8*k}" stroke="var(--ink)" stroke-width="${1.5*k}"/></g>`}});
+  l.forEach((p,i)=>{if(!(pen&&i==l.length-1)&&!(pen&&l.length<2))h+=tag(l,i,F,15*k,SCREEN,!pen&&spot.e==i)});
+  l.forEach((p,i)=>{const on=!pen&&spot.n==i;h+=`<g data-n="${i}"><circle cx="${p.x*F}" cy="${p.y*F}" r="${18*k}" fill="transparent"/><circle cx="${p.x*F}" cy="${p.y*F}" r="${(on?10:8)*k}" fill="${on||pen&&!i?'var(--sel)':'var(--ink)'}" stroke="var(--bg)" stroke-width="${2.5*k}"/></g>`});
+  return h}
+function handles(){ // ends stretch the line, the middle bends it
+  const L=lsel&&lineOf(lsel);if(!L||mode!='chairs')return'';const F=flip?-1:1,k=1/(stage.getScreenCTM()?.a||40),q=rail(L),m=q.at(.5),t=m.rot*PI/180,gx=m.x+Math.sin(t)*.75,gy=m.y-Math.cos(t)*.75;
+  return`<path pointer-events="none" d="M${m.x*F} ${m.y*F}L${gx*F} ${gy*F}" stroke="var(--sel)" stroke-width="${1.5*k}"/>`+[['a',L.ax,L.ay],['b',L.bx,L.by],['m',gx,gy]].map(([n,x,y])=>`<g data-h="${n}"><circle cx="${x*F}" cy="${y*F}" r="${18*k}" fill="transparent"/><circle cx="${x*F}" cy="${y*F}" r="${8*k}" fill="${n=='m'?'#fff':'var(--sel)'}" stroke="${n=='m'?'var(--sel)':'#fff'}" stroke-width="${2.5*k}"/></g>`).join('')}
+function drawStage(o){const s=$('stage');s.setAttribute('class',mode+(mode=='stage'&&pen?' pen':''));s.setAttribute('viewBox',(view||box(cur)).join(' '));
+  const draft=mode=='stage'&&pen;s.innerHTML=art(cur,SCREEN,draft?{...o,pts:pen.pts}:o)+(mode=='stage'?outline():handles())+(drag?.rect?`<rect x="${drag.rect[0]}" y="${drag.rect[1]}" width="${drag.rect[2]}" height="${drag.rect[3]}" fill="#2468e81c" stroke="var(--sel)" stroke-width=".04"/>`:'')}
+const opts=(o,v)=>o.map(([k,n])=>`<option value="${k}"${k==v?' selected':''}>${esc(n)}</option>`).join(''),secOpts=v=>opts(Object.entries(SEC).map(([k,s])=>[k,s[0]]),v);
+function draw(){
+  if(!cur)return;
+  if(document.activeElement!=$('title'))$('title').value=cur.name;
+  $('undo').disabled=!hist.length;$('redo').disabled=!fut.length;
+  $('flip').textContent=flip?'View: audience':'View: conductor';
+  for(const[id,v]of[['mode',mode],['labels',labels]])for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v==v);
+  drawStage();drawInsp();drawMen()}
+function drawMen(){
+  const where={},nums={};seats().forEach(o=>{nums[o.s]=(nums[o.s]||0)+1;if(o.p)where[o.p]=[o.s,nums[o.s]]});
+  const all=Object.values(men);
+  $('men').innerHTML=!all.length?'<p>No musicians yet. Add them here or paste a list, or select a chair and type a name.</p>':Object.keys(SEC).map(k=>{
+    const l=all.filter(m=>m.sec==k).sort((a,b)=>(where[a.id]?.[1]??1e3)-(where[b.id]?.[1]??1e3)||(a.o||0)-(b.o||0));if(!l.length)return'';
+    return`<h3><i style="background:${SEC[k][2]}"></i>${SEC[k][0]}<small>${l.length} people, ${nums[k]||0} chairs</small></h3>`+l.map(m=>{const w=where[m.id],a=cur.away.includes(m.id);
+      return`<div class="man${armed==m.id?' on':''}${a?' away':w?'':' un'}" data-m="${m.id}" tabindex="0" role="button"><b>${esc(m.name)}</b><small>${a?'':w?SEC[w[0]][1]+' '+w[1]:'no chair'}</small><button data-away="${m.id}">${a?'Back':'Away'}</button><button data-del="${m.id}" aria-label="Remove ${esc(m.name)}">✕</button></div>`}).join('')}).join('')}
+function drawInsp(){
+  const p=picked(),s=p.filter(o=>o.t=='seat'),n=seats(),stands=new Set(n.map(o=>o.st).filter(Boolean)).size,bad=fitText(cur),fit=bad?`<p><b>${bad}</b></p><button data-a="misfits">Show them</button>`:'';let h;
+  if(mode=='stage')h=stageInsp(bad,fit);else if(mode=='chairs'&&!p.length&&lineOf(lsel))h=lineInsp(lineOf(lsel));else
+  if(mode=='people'){
+    if(armed&&men[armed])h=`<p>Choose a chair for <b>${esc(men[armed].name)}</b>.</p><button data-a="disarm">Cancel</button>`;
+    else if(s.length){const o=s[0],k=o.s;h=`<b>${esc(SEC[k][0])} ${n.filter(x=>x.s==k).indexOf(o)+1}</b><label>Musician<input id="who" list="names" value="${esc(man(o)?.name)}" placeholder="Type a name"></label><datalist id="names">${Object.values(men).map(m=>`<option value="${esc(m.name)}">`).join('')}</datalist><button data-a="empty"${o.p?'':' disabled'}>Empty chair</button><button data-a="rotate">Rotate section</button><button data-a="shuffle">Shuffle section</button><label style="width:auto;align-self:center"><input type="checkbox" id="keep"${keep?' checked':''} style="width:20px;min-height:20px;vertical-align:middle"> Leave front desk in place</label>`}
+    else h=`<p>${n.length} chairs, ${stands} stands, ${n.filter(man).length} people seated. Drag a person onto another chair to swap.</p>`+fit}
+  else{
+    h=`<label>Add<select id="addKit"><option value="">Choose…</option><optgroup label="Chair">${Object.entries(SEC).map(([k,v])=>`<option value="s:${k}">${v[0]}</option>`).join('')}</optgroup><optgroup label="Equipment">${Object.entries(KIT).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</optgroup></select></label>`;
+    if(!p.length)h+=`<button data-a="lineCurve">Add curved line</button><button data-a="lineStraight">Add straight line</button><p>Chairs stick to a line and slide along it; pull one away to free it. Click a line to move or bend it, or to add players. Drag across the floor to select several.</p>`+fit;
+    else{const one=p.length==1?p[0]:p[0].l&&s.length==1&&p.every(o=>o.l==p[0].l)?s[0]:null,joined=p.some(o=>o.l);
+      h+=`<b>${p.length} selected</b>`;
+      if(s.length)h+=`<label>Instrument<select id="setSec">${s.every(o=>o.s==s[0].s)?'':'<option value="">Mixed</option>'}${secOpts(s.every(o=>o.s==s[0].s)?s[0].s:'')}</select></label><label>Stands<select id="setSt">${opts([['','Choose…'],['own','One each'],['pair','Shared by two'],['none','None']],'')}</select></label>`;
+      if(one)h+=`<label>Label<input id="setN" value="${esc(one.n)}" placeholder="${one.t=='seat'?'Automatic':'None'}" maxlength="40"></label>`;
+      if(/riser|block|table/.test(one?.t))h+=`<label class="s">Width, m<input id="setW" type="number" step=".1" min=".5" max="30" value="${one.w}"></label><label class="s">Depth, m<input id="setH" type="number" step=".1" min=".5" max="30" value="${one.h}"></label>`;
+      if(units().length>2)h+=`<button data-a="arc">Tidy to arc</button><button data-a="line">Tidy to line</button>`;
+      h+=`<button data-a="mirror">Mirror</button><button data-a="face">Face conductor</button><button data-a="ccw" aria-label="Turn left">↺</button><button data-a="cw" aria-label="Turn right">↻</button>${joined?'<button data-a="unlink">Unlink</button>':p.length>1?'<button data-a="link">Link together</button>':''}<button data-a="dup">Duplicate</button><button data-a="del">Delete</button>`}}
+  $('insp').innerHTML=h}
+function lineInsp(L){const q=rail(L),l=onLine(L);return`<b>Line, ${l.length} on it</b><label>Put on line<select id="lnSec">${secOpts(lineSec)}</select></label><label class="s">How many<input id="lnN" type="number" min="1" max="30" value="${lineN}"></label><button data-a="lineAdd" class="go">Add</button><label class="s" style="width:104px">Length, m<input id="lnLen" type="number" step="any" min="1" value="${cm(q.len)}"></label><label class="s" style="width:104px">Curve, m<input id="lnH" type="number" step="any" value="${cm(L.h)}"></label><button data-a="lineEven">Spread out</button><button data-a="linePack">Close up</button><button data-a="lineBehind">Add line behind</button><button data-a="lineDel">Delete line</button>`}
+function stageInsp(bad,fit){
+  const l=pts(cur),b=bounds(flat(l)),num=(id,t,v,a='')=>`<label class="s" style="width:120px">${t}<input id="${id}" type="number" step="any" ${a} value="${cm(v)}"></label>`;
+  if(pen)return`<p>Click each corner of the stage in order. ${pen.pts.length>2?'Click the first corner or press Enter to finish.':'Lengths appear as you go.'}</p><button data-a="penEnd" class="go"${pen.pts.length>2?'':' disabled'}>Finish</button><button data-a="penStop">Cancel</button>`;
+  if(l[spot.n]){const p=l[spot.n];return`<b>Corner</b>${num('nx','Right of podium, m',p.x)}${num('ny','Behind podium, m',-p.y)}<button data-a="delNode">Delete corner</button><button data-a="done">Done</button><p>Drag it, or type its distance from the middle of the podium. Use minus for left or in front.</p>`}
+  if(l[spot.e]){const w=wall(l,spot.e);return`<b>Side</b>${num('elen','Length, m',w.n,'min=".1" max="80"')}${num('ebow','Curve out, m',l[spot.e].b||0,'min="-10" max="10"')}<button data-a="corner">Add corner</button><button data-a="done">Done</button><p>Length is measured straight between the corners. Curve is how far the middle bows out.</p>`}
+  return`${num('sw','Total width, m',b[2]-b[0],'min="2" max="80"')}${num('sd','Total depth, m',b[3]-b[1],'min="2" max="80"')}<label class="s" style="width:110px">Snap to<select id="snap">${opts([[.01,'1 cm'],[.05,'5 cm'],[.1,'10 cm'],[.25,'25 cm'],[.5,'50 cm']],snap)}</select></label><button data-a="pen">Draw from scratch</button><button data-a="rect">Make rectangle</button><label style="width:auto;align-self:center"><input type="checkbox" id="meas"${cur.meas===false?'':' checked'} style="width:20px;min-height:20px;vertical-align:middle"> Show lengths on chart</label><p>${Math.abs(area(flat(l))).toFixed(1)} m². Drag corners or sides, press + for a new corner, click a length to type it. Drag the floor to move the stage under the players. Squares are 1 m.${bad?'':' Everything fits.'}</p>${fit}`}
+function drawSetup(){
+  const c=cur;$('setup').innerHTML=`<h2>Players per section</h2>`+Object.entries(SEC).filter(([k])=>k!='so').map(([k,s])=>`<div class="count"><label for="n-${k}" style="font-size:15px;color:inherit">${s[0]}</label><input id="n-${k}" type="number" min="0" max="40" value="${c.counts[k]||0}">${s[3]=='w'?`<select id="r-${k}" aria-label="${s[0]} row">${opts([1,2,3,4,5].map(i=>[i,'Row '+i]),c.rows[k])}</select>`:'<span></span>'}</div>`).join('')+
+  `<h2>Arrangement</h2><label>Strings, left to right<select id="order">${opts(Object.entries(ORDERS).map(([k,v])=>[k,v[0]]),c.order)}</select></label>
+  <div class="row" style="margin-top:8px"><label>Chair spacing, m<input id="sp" type="number" step=".05" min=".8" max="1.6" value="${c.sp}"></label><label>Row spacing, m<input id="gap" type="number" step=".1" min="1" max="2.5" value="${c.gap}"></label></div>
+  <p>This rebuilds the chairs and undoes manual moves. People keep their place in each section.</p><button id="build" class="go">Rebuild layout</button>
+  <h2>Stage</h2><p>Set the real size and shape in metres to see what fits.</p><button id="shape">Draw stage</button>`}
+function library(){
+  const l=Object.values(charts).sort((a,b)=>b.at-a.at),d=$('dlg');
+  d.innerHTML=`<h2>${l.length?'Your charts':'Choose your orchestra'}</h2><p>${l.length?'Open a chart, copy one for the next concert, or start again from a layout.':'Start from the closest layout. You can change every number and move every chair afterwards.'}</p>`+
+  l.map(c=>`<div class="row"><button data-open="${esc(c.id)}" style="text-align:left;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</button><button class="fix" data-dup="${esc(c.id)}">Copy</button><button class="fix" data-kill="${esc(c.id)}">Delete</button></div>`).join('')+
+  (l.length?'<h3>New chart</h3>':'')+`<div class="cards">${TPL.map((t,i)=>{const c=make(t[0],t[1],t[2]),f=flip;flip=false;const s=`<svg viewBox="${box(c).join(' ')}" aria-hidden="true">${art(c,SCREEN,{mini:1,still:1})}</svg>`;flip=f;return`<button data-tpl="${i}">${s}<span>${t[0]}<small>${c.items.filter(o=>o.t=='seat').length} players</small></span></button>`}).join('')}</div>`+`<div class="row" style="margin-top:16px;flex-wrap:wrap">${l.length?'<button data-bak="1" class="fix">Save a backup</button>':''}<button data-res="1" class="fix">Open a backup</button><input type="file" id="resFile" accept=".json,application/json" hidden>${cur?'<button data-x="1" class="fix" style="margin-left:auto">Close</button>':''}</div>`;
+  $('resFile').onchange=e=>{if(e.target.files[0])restore(e.target.files[0])};
+  if(!d.open)d.showModal()}
+$('dlg').addEventListener('cancel',e=>{if(!cur)e.preventDefault()});
+$('dlg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.x)$('dlg').close();
+  else if(D.bak)return void backup();
+  else if(D.res)return $('resFile').click();
+  else if(D.open)open(D.open);
+  else if(D.tpl){const t=TPL[D.tpl],c=make(t[0],t[1],t[2]);charts[c.id]=c;open(c.id);saveChart();drawSetup()}
+  else if(D.dup){const c=copy(charts[D.dup]);c.id=uid();c.name+=' copy';charts[c.id]=c;open(c.id);saveChart()}
+  else if(D.kill){if(b.textContent!='Really delete?')return void(b.textContent='Really delete?');delete charts[D.kill];mark('charts',D.kill);if(cur?.id==D.kill){cur=null;const n=Object.keys(charts)[0];if(n){open(n)}}library()}
+  if(cur&&!$('setup').hidden)drawSetup()});
+
+// ---------- people
+function seatMan(id,to){ // to = chair; whoever sits there moves to the person's old chair
+  edit(c=>{const from=c.items.find(o=>o.p==id),t=c.items.find(o=>o.id==to);if(from===t)return;if(from)from.p=t.p||'';t.p=id;c.away=c.away.filter(x=>x!=id)});armed=null;sel=new Set([to]);draw()}
+function addMan(name,sec){const m={id:uid(),name:name.trim().slice(0,60),sec,o:Date.now()+Object.keys(men).length};men[m.id]=m;saveMan(m.id);return m}
+$('newSec').innerHTML=secOpts('v1');
+const addOne=()=>{const n=$('newName').value.trim();if(!n)return $('newName').focus();addMan(n,$('newSec').value);$('newName').value='';$('newName').focus();drawMen()};
+$('add').onclick=addOne;$('newName').onkeydown=e=>{if(e.key=='Enter')addOne()};
+$('paste').value=pref('paste')||'';$('paste').oninput=()=>pref('paste',$('paste').value);
+$('doPaste').onclick=()=>{let n=0,dup=0;const have=new Set(Object.values(men).map(m=>plain(m.name)+m.sec));
+  $('paste').value.split('\n').forEach(l=>{const f=l.split(/[,;\t]/).map(s=>s.trim()).filter(Boolean);if(!f.length)return;const s=f.length>1&&secOf(f.at(-1));if(s)f.pop();const name=f.join(' '),sec=s||$('newSec').value;
+    if(have.has(plain(name)+sec))return dup++;have.add(plain(name)+sec);addMan(name,sec);n++});
+  $('paste').value='';pref('paste','');drawMen();toast(`Added ${n} musicians${dup?`, skipped ${dup} already on the list`:''}.`)};
+$('fill').onclick=()=>{const sat=new Set(seats().map(o=>o.p).filter(p=>men[p])),q={};Object.values(men).sort((a,b)=>(a.o||0)-(b.o||0)).forEach(m=>{if(!sat.has(m.id)&&!cur.away.includes(m.id))(q[m.sec]??=[]).push(m.id)});let n=0;
+  edit(c=>c.items.forEach(o=>{if(o.t=='seat'&&!man(o)&&q[o.s]?.length){o.p=q[o.s].shift();n++}}));const over=Object.values(q).flat().length;toast(`Seated ${n}.${over?` ${over} still need a chair.`:''}`)};
+$('clear').onclick=()=>{edit(c=>c.items.forEach(o=>{if(o.p)o.p=''}));toast('Chairs cleared. Undo brings everyone back.')};
+$('men').onclick=e=>{const D=e.target.dataset;
+  if(D.away)edit(c=>{const i=c.away.indexOf(D.away);if(i<0){c.away.push(D.away);c.items.forEach(o=>{if(o.p==D.away)o.p=''})}else c.away.splice(i,1)});
+  else if(D.del){if(e.target.textContent=='✕'){e.target.textContent='Remove?';return}delete men[D.del];mark('men',D.del);if(armed==D.del)armed=null;draw()}
+  else{const r=e.target.closest('.man');if(r&&!dropped){armed=armed==r.dataset.m?null:r.dataset.m;if(armed)mode='people';sel.clear();draw()}}};
+$('men').onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&e.target.classList.contains('man')){e.preventDefault();e.target.click()}};
+let dropped=false;
+function carry(e,id,tap){ // drag a person with the mouse or finger
+  const x=e.clientX,y=e.clientY,g=$('ghost');let on=false;dropped=false;
+  const hit=e=>document.elementFromPoint(e.clientX,e.clientY),mv=e=>{if(!on&&Math.hypot(e.clientX-x,e.clientY-y)<6)return;on=true;g.hidden=false;g.textContent=men[id].name;g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';drawStage({over:hit(e)?.closest('[data-seat]')?.dataset.i})};
+  const end=e=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);g.hidden=true;
+    if(!on)return tap?.();dropped=true;setTimeout(()=>dropped=false);if(e.type=='pointercancel')return draw();
+    const h=hit(e),t=h?.closest('[data-seat]');if(t)seatMan(id,t.dataset.i);else if(h?.closest('aside'))edit(c=>c.items.forEach(o=>{if(o.p==id)o.p=''}));else draw()};
+  addEventListener('pointermove',mv);addEventListener('pointerup',end);addEventListener('pointercancel',end)}
+$('men').onpointerdown=e=>{const r=e.target.closest('.man');if(r&&e.target.tagName!='BUTTON'&&e.pointerType=='mouse'&&e.button==0){mode='people';carry(e,r.dataset.m)}};
+
+// ---------- stage
+const stage=$('stage'),pt=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(stage.getScreenCTM().inverse());return[p.x,p.y]};
+stage.onpointerdown=e=>{
+  if(!cur||drag)return;document.activeElement?.blur?.();const g=e.target.closest('[data-i]'),id=g?.dataset.i,p=pt(e),F=flip?-1:1;
+  const pan=()=>{drag={pan:1,x:e.clientX,y:e.clientY,v:view||box(cur),k:1/stage.getScreenCTM().a}};
+  if(e.button==1||e.button==2)pan();
+  else if(mode=='stage'){const at=k=>{const v=e.target.closest('['+'data-'+k+']')?.dataset[k];return v===undefined?null:+v},q={x:grid(p[0]*F),y:grid(p[1]*F)};
+    if(pen){if(at('n')===0&&pen.pts.length>2)return closePen();const z=pen.pts.at(-1);if(!z||z.x!=q.x||z.y!=q.y)pen.pts.push(q);pen.h=null;return draw()}
+    const n=at('n'),m=at('mid'),len=at('len'),w=at('e');
+    if(len!==null){spot={e:len};draw();e.preventDefault();$('elen').focus();return $('elen').select()}
+    if(n===null&&m===null&&w===null&&!at('floor')){if(spot.n!=null||spot.e!=null){spot={};draw()}pan()}
+    else{const was=JSON.stringify(cur);view??=box(cur);let l=copy(pts(cur)),who,moved=0;
+      if(n!==null){who=[n];spot={n}}else if(m!==null){delete l[m].b;l.splice(m+1,0,q);cur.pts=copy(l);who=[m+1];spot={n:m+1};moved=1}else if(w!==null){who=[w,(w+1)%l.length];spot={e:w}}else{who=l.map((_,i)=>i);spot={}}
+      drag={p,F,was,l,who,moved};draw()}}
+  else if(mode=='people'){
+    const o=id&&byId(id);
+    if(o?.t=='seat'){if(armed)return seatMan(armed,id);const tap=()=>{sel=new Set([id]);draw()};if(man(o))carry(e,o.p,tap);else tap();return}
+    if(sel.size){sel.clear();draw()}pan()}
+  else if(mode=='chairs'&&(e.target.closest('[data-h]')||!id&&e.target.dataset.l)){const n=e.target.closest('[data-h]')?.dataset.h;if(!n){lsel=e.target.dataset.l;sel.clear()}const L=lineOf(lsel);view??=box(cur);drag={p,F,was:JSON.stringify(cur),line:L,h:n||'all',o:{...L}};draw()}
+  else if(id){lsel=null;if(e.shiftKey||e.ctrlKey||e.metaKey){if(sel.has(id)){const l=byId(id).l;picked().forEach(o=>{if(o.id==id||l&&o.l==l)sel.delete(o.id)})}else{sel.add(id);grow()}return draw()}
+    if(!sel.has(id))sel=new Set([id]);grow();view??=box(cur);{const U=units(),me=U.find(u=>u[0].id==id||u[1].some(q=>q.id==id));drag={p,F,was:JSON.stringify(cur),me,U:U.map(u=>({u,x:u[0].x,y:u[0].y,rot:u[0].rot,r:u[0].r,v:u[0].u})),along:U.length==1||!!me[0].r&&U.every(u=>u[0].r==me[0].r)}}draw()}
+  else if(e.pointerType=='touch'){sel.clear();lsel=null;draw();pan()}
+  else{drag={p,F,rect:[...p,0,0],base:e.shiftKey?[...sel]:[]};if(!e.shiftKey)sel.clear();lsel=null;draw()}
+  if(drag)stage.setPointerCapture(e.pointerId)};
+stage.onpointermove=e=>{if(!drag){if(mode=='stage'&&pen&&cur&&e.pointerType!='touch'){const p=pt(e),F=flip?-1:1;pen.h={x:grid(p[0]*F),y:grid(p[1]*F)};drawStage()}return}
+  if(drag.pan){view=[drag.v[0]-(e.clientX-drag.x)*drag.k,drag.v[1]-(e.clientY-drag.y)*drag.k,drag.v[2],drag.v[3]];return stage.setAttribute('viewBox',view.join(' '))}
+  const p=pt(e),dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];
+  if(drag.who){if(!drag.moved&&Math.hypot(dx,dy)<.05)return;drag.moved=1;const l=copy(drag.l),a=drag.l[drag.who[0]],mx=grid(a.x+dx*drag.F)-a.x,my=grid(a.y+dy*drag.F)-a.y;drag.who.forEach(i=>{l[i].x=cm(l[i].x+mx);l[i].y=cm(l[i].y+my)});
+    // walls slide straight in or out
+    if(drag.who.length==2){const w=wall(drag.l,drag.who[0]),k=(dx*w.nx+dy*w.ny)*drag.F,q=Math.round(k/snap)*snap;drag.who.forEach(i=>{l[i].x=cm(drag.l[i].x+w.nx*q);l[i].y=cm(drag.l[i].y+w.ny*q)})}
+    cur.pts=l}
+  else if(drag.rect){const r=drag.rect=[Math.min(p[0],drag.p[0]),Math.min(p[1],drag.p[1]),Math.abs(dx),Math.abs(dy)];
+    sel=new Set([...drag.base,...cur.items.filter(o=>{const x=o.x*drag.F,y=o.y*drag.F;return x>r[0]&&x<r[0]+r[2]&&y>r[1]&&y<r[1]+r[3]}).map(o=>o.id)]);grow()}
+  else if(drag.line){if(!drag.moved&&Math.hypot(dx,dy)<.06)return;drag.moved=1;const o=drag.o,X=dx*drag.F,Y=dy*drag.F,L=drag.line;
+    if(drag.h=='all')bend(L,{ax:o.ax+X,ay:o.ay+Y,bx:o.bx+X,by:o.by+Y});else if(drag.h=='a')bend(L,{ax:o.ax+X,ay:o.ay+Y});else if(drag.h=='b')bend(L,{bx:o.bx+X,by:o.by+Y});
+    else{const n=Math.hypot(o.bx-o.ax,o.by-o.ay),h=o.h+(X*(o.by-o.ay)-Y*(o.bx-o.ax))/n;bend(L,{h:Math.abs(h)<.12?0:Math.max(-15,Math.min(15,h))})}}
+  else{if(!drag.moved&&Math.hypot(dx,dy)<.06)return;drag.moved=1;slide(dx*drag.F,dy*drag.F,e.altKey)}
+  drawStage()};
+function nearLine(x,y,reach){let best=null;cur.lines.forEach(L=>{const q=rail(L),u=q.near(x,y),p=q.at(u),d=Math.hypot(p.x-x,p.y-y);if(d<reach(L)&&(!best||d<best.d))best={L,d,s:u*q.len,len:q.len}});return best}
+// drag chairs: near a line they hold on to it and slide, pulled away they come loose (Alt never sticks)
+function slide(X,Y,loose){const D=drag,m=D.U.find(q=>q.u==D.me),n=D.along&&!loose&&nearLine(m.x+X,m.y+Y,L=>L.id==m.u[0].r?.75:.45);D.hot=n?n.L.id:null;
+  if(!n)return D.U.forEach(({u,x,y,rot})=>{u[0].r='';put(u,x+X,y+Y,rot)});
+  const mine=new Set(D.U.map(q=>q.u[0].id)),old=m.r&&JSON.parse(D.was).lines.find(l=>l.id==m.r),len=old?rail(old).len:0,off=D.U.map(q=>(q.v-m.v)*len||0);let s=n.s;
+  // settle beside the neighbours at a normal chair distance
+  const w=wide(m.u[0]);let c=null;onLine(n.L).forEach(o=>{if(mine.has(o.id))return;const a=(w+wide(o))/2;for(const t of[o.u*n.len-a,o.u*n.len+a])D.U.forEach((_,i)=>{const k=t-off[i];if(Math.abs(k-s)<.14&&(c===null||Math.abs(k-s)<Math.abs(c-s)))c=k})});if(c!==null)s=c;
+  s=Math.max(-Math.min(...off),Math.min(n.len-Math.max(...off),s));D.U.forEach(({u},i)=>stick(u,n.L,s+off[i]))}
+const endDrag=()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){if(d.U&&!d.along)d.U.forEach(({u})=>{const n=nearLine(u[0].x,u[0].y,()=>.3);if(n)stick(u,n.L,n.s)});
+  hist.push(d.was);fut=[];saveChart()}if(!d.pan)draw()};
+stage.onpointerup=stage.onpointercancel=endDrag;stage.oncontextmenu=e=>e.preventDefault();
+stage.ondblclick=e=>{const o=byId(e.target.closest('[data-seat]')?.dataset.i);if(o&&mode=='chairs'){sel=new Set(seats().filter(x=>x.s==o.s).map(x=>x.id));grow();draw()}};
+function zoom(f,c){const v=view||box(cur),w=Math.min(80,Math.max(3,v[2]*f)),k=w/v[2];c??=[v[0]+v[2]/2,v[1]+v[3]/2];view=[c[0]-(c[0]-v[0])*k,c[1]-(c[1]-v[1])*k,w,v[3]*k];drawStage()}
+stage.addEventListener('wheel',e=>{if(!cur)return;e.preventDefault();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY))*.003),pt(e))},{passive:false});
+$('zi').onclick=()=>zoom(.8);$('zo').onclick=()=>zoom(1.25);$('fit').onclick=()=>{view=null;drawStage()};
+$('flip').onclick=()=>{flip=!flip;view=null;pref('flip',flip?1:'');draw()};
+function setMode(m){mode=m;lsel=null;armed=null;pen=null;spot={};if(m!='chairs')sel.clear();draw()}
+$('mode').onclick=e=>{if(e.target.dataset.v)setMode(e.target.dataset.v)};
+$('labels').onclick=e=>{if(e.target.dataset.v){labels=e.target.dataset.v;pref('labels',labels);draw()}};
+const aim=(x,y,d)=>x||y?Math.atan2(x,-y)*180/PI:d,face=o=>{o.rot=aim(o.x,o.y,o.rot)};
+const ACT={
+  disarm(){armed=null;draw()},
+  empty(){edit(()=>picked().forEach(o=>o.p=''))},
+  rotate(){mix(l=>{const k=Math.min(2,l.length);return[...l.slice(k),...l.slice(0,k)]})},
+  shuffle(){mix(l=>{for(let i=l.length;i>1;){const j=Math.floor(Math.random()*i--);[l[i],l[j]]=[l[j],l[i]]}return l})},
+  arc(){edit(()=>{const p=units().map(u=>[u,Math.atan2(-u[0].y,u[0].x)]).sort((a,b)=>b[1]-a[1]),r=p.reduce((s,q)=>s+Math.hypot(q[0][0].x,q[0][0].y),0)/p.length,A=p[0][1],B=p.at(-1)[1];p.forEach(([u],i)=>{const a=A+(B-A)*i/(p.length-1),x=r*Math.cos(a),y=-r*Math.sin(a);put(u,x,y,aim(x,y,0))})})},
+  line(){edit(()=>{const p=units(),v=f=>p.map(u=>u[0][f]),span=f=>Math.max(...v(f))-Math.min(...v(f)),f=span('x')>=span('y')?'x':'y',g=f=='x'?'y':'x';p.sort((a,b)=>a[0][f]-b[0][f]);const A=p[0][0][f],B=p.at(-1)[0][f],m=v(g).reduce((s,x)=>s+x,0)/p.length;p.forEach((u,i)=>{const q={[f]:A+(B-A)*i/(p.length-1),[g]:m};put(u,q.x,q.y,u[0].rot)})})},
+  mirror(){edit(()=>picked().forEach(o=>{o.x=-o.x;o.rot=-o.rot}))},
+  face(){edit(()=>units().forEach(u=>put(u,u[0].x,u[0].y,aim(u[0].x,u[0].y,u[0].rot))))},
+  cw(){edit(()=>units().forEach(u=>put(u,u[0].x,u[0].y,u[0].rot+15)))},ccw(){edit(()=>units().forEach(u=>put(u,u[0].x,u[0].y,u[0].rot-15)))},
+  link(){edit(()=>{const l=uid();units().forEach(([o,f],i)=>[o,...f].forEach(q=>{q.l=l;if(i||q!=o)q.r=''}))})},unlink(){edit(()=>picked().forEach(o=>o.l=''));sel=new Set([...sel].slice(0,1));draw()},
+  misfits(){const f=fits(cur);mode='chairs';lsel=null;sel=new Set([...f.out,...f.hit]);draw()},
+  pen(){pen={pts:[]};spot={};const b=view||box(cur);view=[b[0]-b[2]*.15,b[1]-b[3]*.15,b[2]*1.3,b[3]*1.3];draw()},
+  penEnd(){closePen()},penStop(){pen=null;draw()},
+  rect(){edit(c=>{const b=bounds(pts(c));c.pts=[[b[0],b[3]],[b[0],b[1]],[b[2],b[1]],[b[2],b[3]]].map(([x,y])=>({x,y}))});spot={};draw()},
+  corner(){edit(c=>{const l=c.pts=copy(pts(c)),i=spot.e,a=l[i],b=l[(i+1)%l.length];delete a.b;l.splice(i+1,0,{x:cm((a.x+b.x)/2),y:cm((a.y+b.y)/2)});spot={n:i+1}})},
+  delNode(){const l=pts(cur);if(l.length<4)return toast('A stage needs at least three corners.');edit(c=>{c.pts=copy(l);c.pts.splice(spot.n,1);spot={}})},
+  done(){spot={};draw()},
+  lineCurve(){edit(c=>{const g=+c.gap||1.3;let D=Math.max(2.6,...c.lines.map(L=>{const p=rail(L).at(.5);return Math.hypot(p.x,p.y)}))+g;const back=-bounds(flat(pts(c)))[1]-.8;D=Math.max(2.6,Math.min(D,back));const a=Math.min(1.1,4/D),L={id:uid(),ax:-D*Math.sin(a),ay:-D*Math.cos(a),bx:D*Math.sin(a),by:-D*Math.cos(a),h:D*(1-Math.cos(a))};c.lines.push(L);lsel=L.id;sel.clear()})},
+  lineStraight(){edit(c=>{const y=Math.max(bounds(flat(pts(c)))[1]+.8,-Math.max(2.6,...c.lines.map(L=>-rail(L).at(.5).y))-(+c.gap||1.3)),L={id:uid(),ax:-3,ay:y,bx:3,by:y,h:0};c.lines.push(L);lsel=L.id;sel.clear()})},
+  lineBehind(){edit(c=>{const L=lineOf(lsel),q=rail(L),g=+c.gap||1.3,o=u=>{const p=q.at(u),t=p.rot*PI/180;return[p.x+Math.sin(t)*g,p.y-Math.cos(t)*g]},[ax,ay]=o(0),[bx,by]=o(1),k=Math.hypot(bx-ax,by-ay)/Math.hypot(L.bx-L.ax,L.by-L.ay),N={id:uid(),ax,ay,bx,by,h:L.h*k};c.lines.push(N);lsel=N.id})},
+  lineAdd(){lineSec=$('lnSec').value;lineN=Math.min(30,Math.max(1,Math.round(+$('lnN').value)||1));let ok=true;edit(c=>{const L=lineOf(lsel),had=new Set(c.items);for(let i=0;i<lineN;i++)ok=seatOnLine(L,lineSec);
+    // number the new chairs from left to right
+    const isNew=o=>!had.has(o)&&o.t=='seat',l=c.items.filter(isNew).sort((a,b)=>a.u-b.u);c.items=c.items.map(o=>isNew(o)?l.shift():o)});if(!ok)toast('This line is too short for everyone on it. Make it longer or move some players.')},
+  lineEven(){edit(()=>pack(lineOf(lsel),true))},linePack(){edit(()=>pack(lineOf(lsel)))},
+  lineDel(){edit(c=>{c.lines=c.lines.filter(l=>l.id!=lsel);lsel=null})},
+  dup(){edit(c=>{const st={},ln={},n=picked().map(o=>({...copy(o),id:uid(),x:o.x+.5,y:o.y+.5,p:'',g:0,l:o.l?ln[o.l]??=uid():o.l,st:o.st?st[o.st]??=uid():''}));c.items.push(...n);sel=new Set(n.map(o=>o.id))})},
+  del(){edit(c=>{c.items=c.items.filter(o=>!sel.has(o.id));sel.clear()})}};
+function mix(f){const k=picked()[0]?.s;edit(c=>{let l=c.items.filter(o=>o.t=='seat'&&o.s==k);if(keep)l=l.slice(2);l=l.filter(man);const p=f(l.map(o=>o.p));l.forEach((o,i)=>o.p=p[i])})}
+$('insp').onclick=e=>{const a=e.target.dataset.a;if(a)ACT[a]()};
+$('insp').onchange=e=>{const v=e.target.value,id=e.target.id,p=picked();
+  if(id=='lnSec')lineSec=v;
+  else if(id=='lnN')lineN=Math.min(30,Math.max(1,Math.round(+v)||1));
+  else if(id=='lnH'&&Number.isFinite(parseFloat(v)))edit(()=>bend(lineOf(lsel),{h:Math.max(-15,Math.min(15,+v))}));
+  else if(id=='lnLen'&&+v>=1)edit(()=>{const L=lineOf(lsel),k=Math.min(60,+v)/rail(L).len,x=(L.ax+L.bx)/2,y=(L.ay+L.by)/2;bend(L,{ax:x+(L.ax-x)*k,ay:y+(L.ay-y)*k,bx:x+(L.bx-x)*k,by:y+(L.by-y)*k,h:L.h*k})});
+  else if(id=='keep')keep=e.target.checked;
+  else if(id=='snap'){snap=+v;pref('snap',v)}
+  else if(id=='meas')edit(c=>c.meas=e.target.checked);
+  else if(/^(nx|ny|elen|ebow|sw|sd)$/.test(id)){const x=parseFloat(v);if(!Number.isFinite(x)||Math.abs(x)>80||/elen|sw|sd/.test(id)&&x<.1)return drawInsp();
+    edit(c=>{if(id=='elen')return setWall(c,spot.e,x);const l=c.pts=copy(pts(c)),b=bounds(flat(l));if(id=='nx')l[spot.n].x=x;else if(id=='ny')l[spot.n].y=-x;else if(id=='ebow')l[spot.e].b=Math.max(-10,Math.min(10,x));
+      else{const w=id=='sw',k=x/(w?b[2]-b[0]:b[3]-b[1]),m=(b[0]+b[2])/2;l.forEach(p=>{if(w)p.x=cm(m+(p.x-m)*k);else p.y=cm(b[3]+(p.y-b[3])*k)})}});view=null;drawStage()}
+  else if(id=='who'){const o=p[0],n=v.trim();if(!n)return ACT.empty();const m=Object.values(men).find(m=>plain(m.name)==plain(n))||addMan(n,o.s);seatMan(m.id,o.id)}
+  else if(id=='addKit'&&v){edit(c=>{const b=view||box(c),F=flip?-1:1,x=(b[0]+b[2]/2)*F,y=(b[1]+b[3]/2)*F;let o;
+    if(v.startsWith('s:'))o=spawn(v.slice(2),x,y,aim(x,y,0));else{o={id:uid(),x,y,rot:/riser|text|block/.test(v)?0:aim(x,y,0),t:v,w:KIT[v][1],h:KIT[v][2]};c.items.push(o)}sel=new Set([o.id]);lsel=null;grow()})}
+  else if(id=='setSec'&&v)edit(()=>p.forEach(o=>{if(o.t=='seat')o.s=v}));
+  else if(id=='setSt'&&v)edit(()=>{let d;p.filter(o=>o.t=='seat').forEach((o,i)=>{if(v=='pair'){if(!(i%2))d=uid();o.st=d}else o.st=v=='own'?uid():''})});
+  else if(id=='setN')edit(()=>(p.length>1?p.find(o=>o.t=='seat'):p[0]).n=v.trim());
+  else if((id=='setW'||id=='setH')&&+v>0)edit(()=>p[0][id=='setW'?'w':'h']=Math.min(30,+v))};
+$('insp').onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')e.target.blur()};
+$('tab').onclick=e=>{const v=e.target.dataset.v;if(v)tab(v)};
+function tab(v){for(const b of $('tab').children)b.setAttribute('aria-pressed',b.dataset.v==v);$('roster').hidden=v!='roster';$('setup').hidden=v!='setup';if(v=='setup'&&cur)drawSetup()}
+$('setup').onclick=e=>{if(e.target.id=='shape')return setMode('stage');if(e.target.id!='build')return;
+  edit(c=>{const num=(i,a,b,d)=>{const v=parseFloat($(i).value);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
+    for(const k in SEC)if(k!='so'){c.counts[k]=Math.round(num('n-'+k,0,40,0));if($('r-'+k))c.rows[k]=+$('r-'+k).value}
+    c.order=$('order').value;c.sp=num('sp',.8,1.6,.95);c.gap=num('gap',1,2.5,1.3);
+    const old={},mine=c.items.filter(o=>!o.g&&o.t!='seat'&&!(PLAYS[o.t]&&o.l)||o.s=='so');c.items.forEach(o=>{if(o.t=='seat'&&o.s!='so'&&man(o))(old[o.s]??=[]).push(o.p)});
+    c.items=[...generate(c),...mine];c.items.forEach(o=>{if(o.t=='seat'&&o.s!='so'&&old[o.s]?.length)o.p=old[o.s].shift()});c.lines=[...c.lines.filter(l=>!l.g),...railsFor(c)];autoStage(c);
+    const lost=Object.values(old).flat().length;const bad=fitText(c);toast(`Layout rebuilt.${lost?` ${lost} people no longer have a chair.`:''}${bad?' '+bad:''}`)});
+  sel.clear();view=null;draw();drawSetup()};
+$('title').onchange=()=>{const v=$('title').value.trim();if(v)edit(c=>c.name=v);else $('title').value=cur.name};
+$('title').onkeydown=e=>{if(e.key=='Enter')e.target.blur()};
+const undo=()=>step(hist,fut),redo=()=>step(fut,hist);$('undo').onclick=undo;$('redo').onclick=redo;$('lib').onclick=library;
+addEventListener('keydown',e=>{if(!cur||$('dlg').open||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
+  if(m&&k=='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(m&&k=='y'){e.preventDefault();redo()}
+  else if(m&&k=='a'&&mode=='chairs'){e.preventDefault();sel=new Set(seats().map(o=>o.id));draw()}
+  else if(k=='escape'){armed=null;pen=null;spot={};lsel=null;sel.clear();draw()}
+  else if(mode=='chairs'&&!sel.size&&lineOf(lsel)&&(k=='delete'||k=='backspace')){e.preventDefault();ACT.lineDel()}
+  else if(mode=='stage'&&pen&&k=='enter'&&e.target.tagName!='BUTTON')closePen();
+  else if(mode=='stage'&&pen&&k=='backspace'){e.preventDefault();pen.pts.pop();draw()}
+  else if(mode=='stage'&&spot.n!=null&&(k=='delete'||k=='backspace')){e.preventDefault();ACT.delNode()}
+  else if(sel.size&&(k=='delete'||k=='backspace')){e.preventDefault();mode=='chairs'?ACT.del():ACT.empty()}
+  else if(sel.size&&mode=='chairs'&&k.startsWith('arrow')){e.preventDefault();const s=(e.shiftKey?.5:.1)*(flip?-1:1),d={arrowleft:[-s,0],arrowright:[s,0],arrowup:[0,-s],arrowdown:[0,s]}[k];edit(()=>picked().forEach(o=>{o.x+=d[0];o.y+=d[1]}))}});
+
+// ---------- export
+async function canvas(){
+  const W=297,H=210,sz=bounds(flat(pts(cur))),b=box(cur),k=Math.min(281/b[2],176/b[3]),n=seats(),st=new Set(n.map(o=>o.st).filter(Boolean)).size,font='font-family="Arial,sans-serif" fill="#1d1d1f"';
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="3508" height="2480" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/><text x="10" y="15" font-size="7" font-weight="700" ${font}>${esc(cur.name)}</text><text x="287" y="15" font-size="3.6" text-anchor="end" ${font}>${n.length} chairs, ${st} stands. Stage ${metres(sz[2]-sz[0])} × ${metres(sz[3]-sz[1])}. ${flip?'Seen from the audience':'Seen from the conductor'}</text><g font-family="Arial,sans-serif" transform="translate(${W/2-(b[0]+b[2]/2)*k} ${20+(184-b[3]*k)/2-b[1]*k}) scale(${k})">${art(cur,PAPER,{still:1})}</g></svg>`;
+  const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await im.decode();const c=document.createElement('canvas');c.width=3508;c.height=2480;c.getContext('2d').drawImage(im,0,0,3508,2480);return c}
+async function save(data,ext,name=cur?.name||'Seating'){const filename=(name.replace(/[\\/:*?"<>|]/g,' ').trim()||'Seating')+'.'+ext;
+  if(dl)return dl.save({filename,data});if(window.claude)return toast('Downloads are not available in this view.');
+  const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const busy=(b,f)=>async()=>{b.disabled=true;try{await f()}catch(e){console.error(e);toast('The file was not saved.')}b.disabled=false};
+$('png').onclick=busy($('png'),async()=>{const c=await canvas();await save(await new Promise(r=>c.toBlob(r,'image/png')),'png')});
+// an A4 landscape PDF holding one JPEG
+async function pdfOf(c){const jpg=new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.93))).arrayBuffer()),W=841.89,H=595.28,draw=`q ${W} 0 0 ${H} 0 0 cm /I Do Q`,parts=[],at=[];let n=0;
+  const add=x=>{const b=typeof x=='string'?new TextEncoder().encode(x):x;parts.push(b);n+=b.length},obj=(i,head,body)=>{at[i]=n;add(`${i} 0 obj\n${head}\n`);if(body){add('stream\n');add(body);add('\nendstream\n')}add('endobj\n')};
+  add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>`);
+  obj(4,`<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>`,jpg);obj(5,`<</Length ${draw.length}>>`,draw);
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(at[i]).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(parts,{type:'application/pdf'})}
+$('pdf').onclick=busy($('pdf'),async()=>save(await pdfOf(await canvas()),'pdf'));
+$('copyList').onclick=async()=>{const t=cur.name+'\n'+Object.keys(SEC).map(k=>{const l=seats().filter(o=>o.s==k);return l.length?`\n${SEC[k][0]}\n`+l.map((o,i)=>`${i+1}. ${man(o)?.name||'–'}`).join('\n')+'\n':''}).join('');
+  try{await navigator.clipboard.writeText(t);toast('Seating list copied.')}catch{toast('Copying was blocked by the browser.')}};
+
+// ---------- backup: every chart and musician in one file
+const num=(v,d=0,m=200)=>Number.isFinite(+v)?Math.max(-m,Math.min(m,+v)):d,key=v=>/^[\w-]{1,40}$/.test(v)?String(v):'',str=(v,n=80)=>typeof v=='string'?v.slice(0,n):'';
+function cleanMan(m){return m&&key(m.id)&&str(m.name).trim()?{id:key(m.id),name:str(m.name,60),sec:SEC[m.sec]?m.sec:'v1',o:num(m.o,0,1e15)}:null}
+function cleanChart(c){if(!c||!key(c.id)||!Array.isArray(c.items))return null;
+  const counts={},rows={};for(const k in SEC){counts[k]=Math.round(num(c.counts?.[k],0,40));if(ROWS[k])rows[k]=Math.min(5,Math.max(1,Math.round(num(c.rows?.[k],ROWS[k]))))}
+  const v={id:key(c.id),name:str(c.name)||'Seating',counts,rows,order:ORDERS[c.order]?c.order:'std',sp:num(c.sp,.95),gap:num(c.gap,1.3),w:num(c.w,18),d:num(c.d,12),at:num(c.at,0,1e15),away:(Array.isArray(c.away)?c.away:[]).map(key).filter(Boolean)};
+  if(c.meas===false)v.meas=false;
+  if(Array.isArray(c.pts)&&c.pts.length>2)v.pts=c.pts.map(p=>({x:num(p.x),y:num(p.y),...(p.b?{b:num(p.b)}:{})}));
+  if(Array.isArray(c.lines))v.lines=c.lines.filter(l=>key(l?.id)).map(l=>({id:key(l.id),ax:num(l.ax),ay:num(l.ay),bx:num(l.bx),by:num(l.by),h:num(l.h),g:l.g?1:0}));
+  v.items=c.items.filter(o=>o&&key(o.id)&&(o.t=='seat'?SEC[o.s]:KIT[o.t])).map(o=>{const q={id:key(o.id),t:o.t,x:num(o.x),y:num(o.y),rot:num(o.rot,0,1e5),g:o.g?1:0};
+    if(o.t=='seat'){q.s=o.s;q.st=key(o.st);q.p=key(o.p)}else{q.w=num(o.w,1);q.h=num(o.h,1)}if(o.l!==undefined)q.l=key(o.l);if(key(o.r)){q.r=key(o.r);q.u=num(o.u,0,1)}if(o.n)q.n=str(o.n,40);return q});
+  return v}
+const backup=()=>save(new Blob([JSON.stringify({app:'orchestra-seating',charts,men})],{type:'application/json'}),'json','Orchestra seating backup').catch(e=>{console.error(e);toast('The backup was not saved.')});
+async function restore(f){try{const d=JSON.parse(await f.text());if(d.app!='orchestra-seating')throw new Error('Not a backup');let n=0,k=0,last;
+  for(const m of Object.values(d.men||{})){const v=cleanMan(m);if(v&&!men[v.id]){men[v.id]=v;saveMan(v.id);k++}}
+  for(const c of Object.values(d.charts||{})){const v=cleanChart(c);if(!v)continue;if(charts[v.id]){if(charts[v.id].at==v.at)continue;v.id=uid();v.name=v.name.slice(0,69)+' (restored)'}charts[v.id]=v;mark('charts',v.id);last=v.id;n++}
+  if(last)open(last);else{if(cur)draw();library()}toast(`Charts added: ${n}. Musicians added: ${k}.`)}catch(e){console.error(e);toast('That file is not a seating backup.')}}
+
+// ---------- start
+labels=pref('labels')||'names';flip=!!pref('flip');tab('roster');
+function begin(){const id=pref('open'),first=charts[id]?id:Object.values(charts).sort((a,b)=>b.at-a.at)[0]?.id;first?open(first):library()}
+function local(note){try{charts=JSON.parse(localStorage.getItem('seat.charts'))||{};men=JSON.parse(localStorage.getItem('seat.men'))||{}}catch{}$('status').textContent=note;begin()}
+function merge(store,kind,snap){const seen=new Set();let ch=false;
+  snap.docs.forEach(d=>{const v=copy(d.data());v.id=d.id;seen.add(d.id);if(dirty.has(kind+'/'+d.id)||(drag&&cur?.id==d.id)||store[d.id]?.rev&&store[d.id].rev==v.rev)return;store[d.id]=v;ch=true;if(kind=='charts'&&cur?.id==d.id){cur=adopt(v);hist=[];fut=[]}});
+  if(!snap.metadata?.fromCache)for(const id in store)if(!seen.has(id)&&!dirty.has(kind+'/'+id)){delete store[id];ch=true;if(cur?.id==id)cur=null}
+  return ch}
+async function boot(){
+  if(!window.claude?.use){
+    let a=null;if(location.hostname=='localhost')a=await fetch('/api/data').catch(()=>null);
+    if(!a?.headers.get('X-Rev'))return local('Saved in this browser');
+    try{if(!a.ok)throw new Error(a.status);const d=await a.json();for(const c of Object.values(d.charts||{})){const v=cleanChart(c);if(v)charts[v.id]=v}for(const m of Object.values(d.men||{})){const v=cleanMan(m);if(v)men[v.id]=v}file={rev:a.headers.get('X-Rev')}}
+    catch(e){console.error(e);stuck=true;$('status').textContent='The saved file could not be read. Nothing will be overwritten.';return}
+    addEventListener('beforeunload',e=>{if(dirty.size&&!stuck)e.preventDefault()});$('status').textContent='Saved on this computer';return begin()}
+  $('status').textContent='Loading charts…';const slow=setTimeout(()=>$('status').textContent='Still connecting to your saved charts…',10000);
+  claude.use('downloads').then(d=>dl=d).catch(()=>{});
+  db=await claude.use('db').catch(()=>null);
+  if(!db){clearTimeout(slow);return local('Saved in this browser only')}
+  const ready={};let on=false;
+  const fail=e=>{console.error(e);clearTimeout(slow);$('status').textContent='Could not load saved charts. Reload to try again.'};
+  for(const[kind,store]of[['charts',charts],['men',men]])db.collection(kind).onSnapshot(s=>{
+    const ch=merge(store,kind,s);if(!s.metadata?.fromCache)ready[kind]=1;
+    if(!on){if(ready.charts&&ready.men){on=true;clearTimeout(slow);$('status').textContent='Saved';begin()}}
+    else if(!cur)begin();
+    else if(ch&&!drag&&$('insp')!==document.activeElement?.parentElement?.parentElement)draw()},fail)}
+boot();
+}
+</script>
+</body>
+</html>

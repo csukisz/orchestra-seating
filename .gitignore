@@ -1,0 +1,4 @@
+dist/
+.claude/
+seating.json*
+*.pdf
