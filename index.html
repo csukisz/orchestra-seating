@@ -48,7 +48,7 @@ main{position:relative;background:var(--hall);overflow:hidden;display:flex;flex-
 #bar .grow{flex:1}
 #wrap{flex:1;min-height:0;position:relative}
 #stage{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;display:block}
-#stage.stage [data-i]{pointer-events:none;opacity:.6}#stage.stage .bad{opacity:1}#stage.stage [data-floor],#stage.stage [data-e]{cursor:move}#stage.stage [data-n]{cursor:grab}#stage.stage [data-mid],#stage.stage [data-len]{cursor:pointer}#stage.pen{cursor:crosshair}#stage.people [data-seat]{cursor:grab}#stage.chairs [data-i],#stage.chairs [data-l]{cursor:move}#stage [data-h]{cursor:grab}
+#stage.stage [data-i]{pointer-events:none;opacity:.6}#stage.stage .bad{opacity:1}#stage.stage [data-floor],#stage.stage [data-e]{cursor:move}#stage.stage [data-n],#stage.stage [data-bow]{cursor:grab}#stage.stage [data-mid],#stage.stage [data-len]{cursor:pointer}#stage.pen{cursor:crosshair}#stage.people [data-seat]{cursor:grab}#stage.chairs [data-i],#stage.chairs [data-l]{cursor:move}#stage [data-h]{cursor:grab}
 #insp{background:var(--bg);border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:end;align-content:center;flex:none;height:132px;overflow:auto}
 @media(min-width:1100px){main:has(.people) #insp{height:80px}}
 #insp b{align-self:center;margin-right:4px}#insp label{width:150px}#insp label.s{width:86px}#insp p{margin:0;align-self:center;flex:1 1 220px}
@@ -80,6 +80,7 @@ dialog h2{margin:0 0 6px;font-size:34px;line-height:1.05;letter-spacing:-.035em}
 <div class="seg" id="mode"><button data-v="people">Seat people</button><button data-v="chairs">Move chairs</button><button data-v="stage">Draw stage</button></div>
 <div class="seg" id="labels"><button data-v="names">Names</button><button data-v="inst">Instruments</button></div>
 <button id="flip"></button>
+<select id="newLine" aria-label="Add a line" style="width:124px;border-radius:999px"><option value="">Add line…</option><option value="c">Around the conductor</option><option value="s">Straight</option><option value="f">Free curve</option></select>
 <span class="grow"></span>
 <button id="zo" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="zi" aria-label="Zoom in">+</button>
 </div>
@@ -169,8 +170,15 @@ function adopt(c){c.lines??=railsFor(c);c.items.forEach(k=>{if(!PLAYS[k.t]||k.l!
 function rail(L){const dx=L.bx-L.ax,dy=L.by-L.ay,n=Math.hypot(dx,dy)||1e-6,T=[dx/n,dy/n],N=[T[1],-T[0]],mx=(L.ax+L.bx)/2,my=(L.ay+L.by)/2,s=L.h<0?-1:1,h=Math.abs(L.h);
   if(h<.02)return{len:n,at:u=>({x:L.ax+dx*u,y:L.ay+dy*u,rot:Math.atan2(N[0],-N[1])*180/PI}),near:(x,y)=>Math.min(1,Math.max(0,((x-L.ax)*T[0]+(y-L.ay)*T[1])/n))};
   const R=(n*n/4+h*h)/2/h,half=2*Math.atan(2*h/n),V=[N[0]*s,N[1]*s],cx=mx+V[0]*(h-R),cy=my+V[1]*(h-R);
-  return{len:2*R*half,at:u=>{const f=(2*u-1)*half,rx=V[0]*Math.cos(f)+T[0]*Math.sin(f),ry=V[1]*Math.cos(f)+T[1]*Math.sin(f);return{x:cx+R*rx,y:cy+R*ry,rot:Math.atan2(rx*s,-ry*s)*180/PI}},
+  return{len:2*R*half,cx,cy,at:u=>{const f=(2*u-1)*half,rx=V[0]*Math.cos(f)+T[0]*Math.sin(f),ry=V[1]*Math.cos(f)+T[1]*Math.sin(f);return{x:cx+R*rx,y:cy+R*ry,rot:Math.atan2(rx*s,-ry*s)*180/PI}},
     near:(x,y)=>Math.min(1,Math.max(0,(Math.atan2((x-cx)*T[0]+(y-cy)*T[1],(x-cx)*V[0]+(y-cy)*V[1])/half+1)/2))}}
+// what a line is: 's' straight, 'c' part of a circle around the conductor, '' any other curve
+const kind=L=>{if(Math.abs(L.h)<.02)return's';if(L.k=='f')return'';const q=rail(L);return Math.hypot(q.cx,q.cy)<.06?'c':''};
+const arcOf=(D,t,len,s)=>{const H=Math.min(PI*.98,len/2/D);return{ax:D*Math.cos(t+s*H),ay:-D*Math.sin(t+s*H),bx:D*Math.cos(t-s*H),by:-D*Math.sin(t-s*H),h:s*D*(1-Math.cos(H))}};
+const side=(L,x,y)=>(L.by-L.ay)*x-(L.bx-L.ax)*y>=0?1:-1; // 1 when the conductor is in front of the line
+function around(L,D,len){const q=rail(L),m=q.at(.5),d=Math.hypot(m.x,m.y);return arcOf(D||Math.max(1.5,d),d<.3?PI/2:Math.atan2(-m.y,m.x),len||q.len,side(L,m.x,m.y))}
+function straight(L){const q=rail(L),m=q.at(.5),n=Math.hypot(L.bx-L.ax,L.by-L.ay)||1,f=(L.by-L.ay)/n,level=Math.abs(f)<.1,x=level?Math.sign(L.bx-L.ax)*q.len/2:(L.bx-L.ax)/n*q.len/2,y=level?0:f*q.len/2; // nearly level lines become level
+  return{ax:m.x-x,ay:m.y-y,bx:m.x+x,by:m.y+y,h:0}}
 const railPath=(L,F)=>{const q=rail(L);return'M'+[...Array(49)].map((_,i)=>{const p=q.at(i/48);return(p.x*F).toFixed(3)+' '+(p.y*F).toFixed(3)}).join('L')};
 // one line under every row that curves around the podium
 function railsFor(c){const rows=[];c.items.filter(o=>o.t=='seat').forEach(o=>{const d=Math.hypot(o.x,o.y),a=Math.atan2(-o.y,o.x);if(d<1.5)return;(rows.find(q=>Math.abs(q.d-d)<.04)||(rows.push({d,l:[]}),rows.at(-1))).l.push([o,a<-PI/2?a+2*PI:a])});
@@ -202,6 +210,18 @@ function seatOnLine(L,s){const q=rail(L),l=onLine(L),p=q.at(.5),o=spawn(s,p.x,p.
   for(let a=w/2;a<=q.len-w/2+.001;a+=.05)if(l.every(x=>Math.abs(x.u*q.len-a)>=(w+wide(x))/2-.03)&&(best===null||Math.abs(a-goal)<Math.abs(best-goal)-.001))best=a;
   if(best!==null){stick(team(o),L,best);return true}
   stick(team(o),L,own.length?Math.min(q.len,own.at(-1)+.01):q.len);return pack(L,true)}
+// lines counted from the conductor outwards
+const ranked=()=>cur.lines.map(L=>{const p=rail(L).at(.5);return[L,Math.hypot(p.x,p.y)]}).sort((a,b)=>a[1]-b[1]).map(q=>q[0]);
+const lineName=(L,i)=>`Line ${i+1}: ${[...new Set(onLine(L).filter(o=>o.t=='seat').map(o=>SEC[o.s][0]))].join(', ')||'empty'}`;
+// put the selected chairs on a line, side by side in the same order, where there is room nearest to them
+function toLine(L,U){const q=rail(L),ids=new Set(U.map(u=>u[0].id)),rest=onLine(L).filter(o=>!ids.has(o.id)),W=U.map(u=>wide(u[0])),T=W.reduce((a,w)=>a+w,0),ang=o=>{const a=Math.atan2(-o.y,o.x);return a<-PI/2?a+2*PI:a};
+  const l=U.map((u,i)=>({u,w:W[i],a:ang(u[0])*side(L,q.at(.5).x,q.at(.5).y)})).sort((a,b)=>b.a-a.a),goal=U.reduce((a,u)=>a+q.near(u[0].x,u[0].y),0)/U.length*q.len;let best=null;
+  for(let a=T/2;a<=q.len-T/2+.001;a+=.05)if(rest.every(o=>Math.abs(o.u*q.len-a)>=(T+wide(o))/2-.03)&&(best===null||Math.abs(a-goal)<Math.abs(best-goal)))best=a;
+  if(best!==null){let p=best-T/2;l.forEach(x=>{stick(x.u,L,p+x.w/2);p+=x.w});return true}
+  l.forEach((x,i)=>stick(x.u,L,goal+i*1e-4));return pack(L)}
+// a new line behind the last row, or as far back as the stage allows
+function newLine(k,len){const c=cur,g=+c.gap||1.3,back=-bounds(flat(pts(c)))[1]-.8,far=Math.max(2.6,...c.lines.map(L=>{const p=rail(L).at(.5);return k=='s'?-p.y:Math.hypot(p.x,p.y)}))+(c.lines.length?g:0),D=Math.max(2.6,Math.min(far,back)),n=len||(k=='s'?6:8);
+  const L={id:uid(),...(k=='s'?{ax:-n/2,ay:-D,bx:n/2,by:-D,h:0}:arcOf(D,PI/2,n,1))};if(k=='f'){Object.assign(L,straight(L),{h:n*.08,k:'f'})}c.lines.push(L);return L}
 const man=o=>o.p&&men[o.p];
 function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,3200)}
 
@@ -239,7 +259,7 @@ const pts=c=>c.pts||[{x:-c.w/2,y:1.5},{x:-c.w/2,y:1.5-c.d},{x:c.w/2,y:1.5-c.d},{
 const bounds=l=>[Math.min(...l.map(p=>p.x)),Math.min(...l.map(p=>p.y)),Math.max(...l.map(p=>p.x)),Math.max(...l.map(p=>p.y))];
 const area=l=>l.reduce((a,p,i)=>{const q=l[(i+1)%l.length];return a+p.x*q.y-q.x*p.y},0)/2;
 function wall(l,i){const a=l[i],b=l[(i+1)%l.length],n=Math.hypot(b.x-a.x,b.y-a.y)||1e-6,s=area(l)>0?1:-1;return{a,b,n,nx:s*(b.y-a.y)/n,ny:-s*(b.x-a.x)/n}}
-const flat=l=>l.flatMap((p,i)=>{if(!p.b)return[p];const w=wall(l,i);return[...Array(16)].map((_,j)=>{const t=j/16,h=4*t*(1-t)*p.b;return{x:p.x+(w.b.x-p.x)*t+w.nx*h,y:p.y+(w.b.y-p.y)*t+w.ny*h}})});
+const bow=(l,i)=>{const p=l[i];if(!p.b)return[p];const b=l[(i+1)%l.length],q=rail({ax:p.x,ay:p.y,bx:b.x,by:b.y,h:p.b*(area(l)>0?1:-1)});return[...Array(24)].map((_,j)=>{const{x,y}=q.at(j/24);return{x,y}})},flat=l=>l.flatMap((_,i)=>bow(l,i));
 const inside=(p,l)=>{let r=false;for(let i=0,j=l.length-1;i<l.length;j=i++){const a=l[i],b=l[j];if(a.y>p.y!=b.y>p.y&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)r=!r}return r};
 const corners=(o,full)=>{const w=(o.t=='seat'?full===1?.82:.64:o.w)/2,h=(o.t=='seat'?full===1?.76:.6:o.h)/2,t=o.rot*PI/180,C=Math.cos(t),S=Math.sin(t);return[[-w,-h],[w,-h],[w,h],[-w,h]].map(([x,y])=>({x:o.x+x*C-y*S,y:o.y+x*S+y*C}))};
 const apart=(A,B)=>[A,B].some(P=>[0,1].some(i=>{const nx=P[i+1].y-P[i].y,ny=P[i].x-P[i+1].x,f=Q=>Q.map(p=>p.x*nx+p.y*ny),a=f(A),b=f(B);return Math.max(...a)<=Math.min(...b)+1e-6||Math.max(...b)<=Math.min(...a)+1e-6}));
@@ -282,6 +302,7 @@ function art(c,P,o={}){
     h+=`<clipPath id="${clip}"><path d="${D}"/></clipPath><path pointer-events="none" clip-path="url(#${clip})" d="${g}" stroke="${P.plank}" stroke-width="${mode=='stage'&&!o.mini?.045:.025}"/>`}
   if(c.meas!==false&&!o.mini&&mode!='stage'||P==PAPER&&c.meas!==false)base.forEach((_,i)=>h+=tag(base,i,F,.34,P));
   if(mode=='chairs'&&P==SCREEN&&!o.mini)(c.lines||[]).forEach(L=>{const d=railPath(L,F),on=lsel==L.id||drag?.hot==L.id;h+=`<path data-l="${L.id}" d="${d}" fill="none" stroke="transparent" stroke-width=".5"/><path pointer-events="none" d="${d}" fill="none" stroke="${on?'var(--sel)':'var(--rail)'}" stroke-width="${on?.07:.045}" stroke-linecap="round"/>`});
+  if(mode=='chairs'&&P==SCREEN&&!o.mini&&c==cur)ranked().forEach((L,i)=>{const q=rail(L),p=q.at(0),z=q.at(Math.min(.5,.1/q.len)),d=Math.hypot(p.x-z.x,p.y-z.y)||1,x=(p.x+(p.x-z.x)/d*.45)*F,y=(p.y+(p.y-z.y)/d*.45)*F,on=lsel==L.id||drag?.hot==L.id;h+=`<g data-l="${L.id}"><circle data-l="${L.id}" cx="${x}" cy="${y}" r=".24" fill="${on?'var(--sel)':'#fff'}" stroke="${on?'var(--sel)':'var(--rail)'}" stroke-width=".04"/><text pointer-events="none" x="${x}" y="${y+.09}" font-size=".26" font-weight="600" text-anchor="middle" fill="${on?'#fff':'#3d62ab'}">${i+1}</text></g>`});
   const warn=(i,w,H)=>bad.has(i.id)?['#fff','#000'].map((f,j)=>`<rect pointer-events="none" x="${-w/2-.07}" y="${-H/2-.07}" width="${w+.14}" height="${H+.14}" rx=".12" fill="none" stroke="${f}" stroke-width=".07" ${j?'stroke-dasharray=".16 .12"':''}/>`).join(''):'',badge=i=>bad.has(i.id)?`<g pointer-events="none" transform="translate(.36 -.36)"><circle r=".19" fill="#000" stroke="#fff" stroke-width=".04"/><path d="M0 -.1v.11M0 .09v.01" stroke="#fff" stroke-width=".06" stroke-linecap="round"/></g>`:'';
   const txt=(s,y,z,w=500,f='#1d1d1f')=>`<text y="${y}" font-size="${z}" font-weight="${w}" fill="${f}" text-anchor="middle">${esc(s)}</text>`;
   const order=[...c.items.filter(i=>i.t=='riser'),...c.items.filter(i=>i.t!='riser'&&i.t!='seat')];
@@ -301,15 +322,17 @@ function box(c){const F=flip?-1:1,b=bounds([...flat(pts(c)),...c.items.flatMap(c
 function outline(){ // corners, walls and lengths to grab while drawing the stage
   const F=flip?-1:1,k=1/(stage.getScreenCTM()?.a||40),l=pen?[...pen.pts,...(pen.h&&!pen.shut?[pen.h]:[])]:pts(cur),P=(p,q)=>`${p.x*F} ${p.y*F}L${q.x*F} ${q.y*F}`;let h='';
   l.forEach((p,i)=>{if(pen&&i==l.length-1)return;const w=wall(l,i),on=!pen&&spot.e==i;
-    const C=p.b?[...Array(17)].map((_,j)=>{const t=j/16,H=4*t*(1-t)*p.b;return`${(p.x+(w.b.x-p.x)*t+w.nx*H)*F} ${(p.y+(w.b.y-p.y)*t+w.ny*H)*F}`}).join('L'):P(w.a,w.b);
+    const C=p.b?[...bow(l,i),w.b].map(t=>`${t.x*F} ${t.y*F}`).join('L'):P(w.a,w.b);
     h+=`<path data-e="${i}" d="M${C}" fill="none" stroke="transparent" stroke-width="${18*k}"/><path pointer-events="none" d="M${C}" fill="none" stroke="${on?'var(--sel)':'var(--ink)'}" stroke-width="${(on?5:3)*k}"/>`;
     if(!pen&&w.n/k>70){const x=((w.a.x+w.b.x)/2+w.nx*(p.b||0))*F,y=((w.a.y+w.b.y)/2+w.ny*(p.b||0))*F;h+=`<g data-mid="${i}"><circle cx="${x}" cy="${y}" r="${14*k}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${8*k}" fill="var(--bg)" stroke="var(--ink)" stroke-width="${1.5*k}"/><path d="M${x-4*k} ${y}h${8*k}M${x} ${y-4*k}v${8*k}" stroke="var(--ink)" stroke-width="${1.5*k}"/></g>`}});
   l.forEach((p,i)=>{if(!(pen&&i==l.length-1)&&!(pen&&l.length<2))h+=tag(l,i,F,15*k,SCREEN,!pen&&spot.e==i)});
   l.forEach((p,i)=>{const on=!pen&&spot.n==i;h+=`<g data-n="${i}"><circle cx="${p.x*F}" cy="${p.y*F}" r="${18*k}" fill="transparent"/><circle cx="${p.x*F}" cy="${p.y*F}" r="${(on?10:8)*k}" fill="${on||pen&&!i?'var(--sel)':'var(--ink)'}" stroke="var(--bg)" stroke-width="${2.5*k}"/></g>`});
+  if(!pen&&l[spot.e]){const w=wall(l,spot.e),b=l[spot.e].b||0,x=(w.a.x+w.b.x)/2,y=(w.a.y+w.b.y)/2,d=b-46*k;h+=`<path pointer-events="none" d="M${(x+w.nx*(b-9*k))*F} ${(y+w.ny*(b-9*k))*F}L${(x+w.nx*d)*F} ${(y+w.ny*d)*F}" stroke="var(--sel)" stroke-width="${1.5*k}"/><g data-bow="${spot.e}"><circle cx="${(x+w.nx*d)*F}" cy="${(y+w.ny*d)*F}" r="${20*k}" fill="transparent"/><circle cx="${(x+w.nx*d)*F}" cy="${(y+w.ny*d)*F}" r="${9*k}" fill="#fff" stroke="var(--sel)" stroke-width="${2.5*k}"/></g>`}
   return h}
 function handles(){ // ends stretch the line, the middle bends it
   const L=lsel&&lineOf(lsel);if(!L||mode!='chairs')return'';const F=flip?-1:1,k=1/(stage.getScreenCTM()?.a||40),q=rail(L),m=q.at(.5),t=m.rot*PI/180,gx=m.x+Math.sin(t)*.75,gy=m.y-Math.cos(t)*.75;
-  return`<path pointer-events="none" d="M${m.x*F} ${m.y*F}L${gx*F} ${gy*F}" stroke="var(--sel)" stroke-width="${1.5*k}"/>`+[['a',L.ax,L.ay],['b',L.bx,L.by],['m',gx,gy]].map(([n,x,y])=>`<g data-h="${n}"><circle cx="${x*F}" cy="${y*F}" r="${18*k}" fill="transparent"/><circle cx="${x*F}" cy="${y*F}" r="${8*k}" fill="${n=='m'?'#fff':'var(--sel)'}" stroke="${n=='m'?'var(--sel)':'#fff'}" stroke-width="${2.5*k}"/></g>`).join('')}
+  const K=kind(L),g=K=='c'?`<circle cx="0" cy="0" r="${Math.hypot(L.ax,L.ay)}"`:K=='s'?(()=>{const n=Math.hypot(L.bx-L.ax,L.by-L.ay)||1,x=(L.bx-L.ax)/n*40,y=(L.by-L.ay)/n*40;return`<path d="M${(m.x-x)*F} ${(m.y-y)*F}L${(m.x+x)*F} ${(m.y+y)*F}"`})():'';
+  return(g&&g+` pointer-events="none" fill="none" stroke="var(--sel)" stroke-opacity=".55" stroke-width="${1.5*k}" stroke-dasharray="${6*k} ${5*k}"/>`)+`<path pointer-events="none" d="M${m.x*F} ${m.y*F}L${gx*F} ${gy*F}" stroke="var(--sel)" stroke-width="${1.5*k}"/>`+[['a',L.ax,L.ay],['b',L.bx,L.by],['m',gx,gy]].map(([n,x,y])=>`<g data-h="${n}"><circle cx="${x*F}" cy="${y*F}" r="${18*k}" fill="transparent"/><circle cx="${x*F}" cy="${y*F}" r="${8*k}" fill="${n=='m'?'#fff':'var(--sel)'}" stroke="${n=='m'?'var(--sel)':'#fff'}" stroke-width="${2.5*k}"/></g>`).join('')}
 function drawStage(o){const s=$('stage');s.setAttribute('class',mode+(mode=='stage'&&pen?' pen':''));s.setAttribute('viewBox',(view||box(cur)).join(' '));
   const draft=mode=='stage'&&pen;s.innerHTML=art(cur,SCREEN,draft?{...o,pts:pen.pts}:o)+(mode=='stage'?outline():handles())+(drag?.rect?`<rect x="${drag.rect[0]}" y="${drag.rect[1]}" width="${drag.rect[2]}" height="${drag.rect[3]}" fill="#2468e81c" stroke="var(--sel)" stroke-width=".04"/>`:'')}
 const opts=(o,v)=>o.map(([k,n])=>`<option value="${k}"${k==v?' selected':''}>${esc(n)}</option>`).join(''),secOpts=v=>opts(Object.entries(SEC).map(([k,s])=>[k,s[0]]),v);
@@ -336,28 +359,30 @@ function drawInsp(){
     else h=`<p>${n.length} chairs, ${stands} stands, ${n.filter(man).length} people seated. Drag a person onto another chair to swap.</p>`+fit}
   else{
     h=`<label>Add<select id="addKit"><option value="">Choose…</option><optgroup label="Chair">${Object.entries(SEC).map(([k,v])=>`<option value="s:${k}">${v[0]}</option>`).join('')}</optgroup><optgroup label="Equipment">${Object.entries(KIT).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</optgroup></select></label>`;
-    if(!p.length)h+=`<button data-a="lineCurve">Add curved line</button><button data-a="lineStraight">Add straight line</button><p>Chairs stick to a line and slide along it; pull one away to free it. Click a line to move or bend it, or to add players. Drag across the floor to select several.</p>`+fit;
+    if(!p.length)h+=`<p>Drag a chair onto another line to move it there. Click a line to move, bend or fill it. Double-click a chair for its whole section. Hold Alt to drag without snapping.</p>`+fit;
     else{const one=p.length==1?p[0]:p[0].l&&s.length==1&&p.every(o=>o.l==p[0].l)?s[0]:null,joined=p.some(o=>o.l);
       h+=`<b>${p.length} selected</b>`;
       if(s.length)h+=`<label>Instrument<select id="setSec">${s.every(o=>o.s==s[0].s)?'':'<option value="">Mixed</option>'}${secOpts(s.every(o=>o.s==s[0].s)?s[0].s:'')}</select></label><label>Stands<select id="setSt">${opts([['','Choose…'],['own','One each'],['pair','Shared by two'],['none','None']],'')}</select></label>`;
+      if(s.length)h+=`<label style="width:200px">Move to line<select id="toLine"><option value="">Choose…</option>${ranked().map((L,i)=>`<option value="${L.id}">${esc(lineName(L,i))}</option>`).join('')}<option value="new-c">New line around the conductor</option><option value="new-s">New straight line</option></select></label>`;
+      if(s.length&&s.every(o=>o.s==s[0].s)&&s.length<n.filter(o=>o.s==s[0].s).length)h+=`<button data-a="section">Whole section</button>`;
       if(one)h+=`<label>Label<input id="setN" value="${esc(one.n)}" placeholder="${one.t=='seat'?'Automatic':'None'}" maxlength="40"></label>`;
       if(/riser|block|table/.test(one?.t))h+=`<label class="s">Width, m<input id="setW" type="number" step=".1" min=".5" max="30" value="${one.w}"></label><label class="s">Depth, m<input id="setH" type="number" step=".1" min=".5" max="30" value="${one.h}"></label>`;
       if(units().length>2)h+=`<button data-a="arc">Tidy to arc</button><button data-a="line">Tidy to line</button>`;
       h+=`<button data-a="mirror">Mirror</button><button data-a="face">Face conductor</button><button data-a="ccw" aria-label="Turn left">↺</button><button data-a="cw" aria-label="Turn right">↻</button>${joined?'<button data-a="unlink">Unlink</button>':p.length>1?'<button data-a="link">Link together</button>':''}<button data-a="dup">Duplicate</button><button data-a="del">Delete</button>`}}
   $('insp').innerHTML=h}
-function lineInsp(L){const q=rail(L),l=onLine(L);return`<b>Line, ${l.length} on it</b><label>Put on line<select id="lnSec">${secOpts(lineSec)}</select></label><label class="s">How many<input id="lnN" type="number" min="1" max="30" value="${lineN}"></label><button data-a="lineAdd" class="go">Add</button><label class="s" style="width:104px">Length, m<input id="lnLen" type="number" step="any" min="1" value="${cm(q.len)}"></label><label class="s" style="width:104px">Curve, m<input id="lnH" type="number" step="any" value="${cm(L.h)}"></label><button data-a="lineEven">Spread out</button><button data-a="linePack">Close up</button><button data-a="lineBehind">Add line behind</button><button data-a="lineDel">Delete line</button>`}
+function lineInsp(L){const q=rail(L),l=onLine(L);return`<b>Line ${ranked().indexOf(L)+1}, ${l.length} on it</b><label style="width:218px">Shape<select id="lnK">${opts([['c','Around the conductor'],['s','Straight'],['f','Free curve']],kind(L)||'f')}</select></label><label>Put on line<select id="lnSec">${secOpts(lineSec)}</select></label><label class="s">How many<input id="lnN" type="number" min="1" max="30" value="${lineN}"></label><button data-a="lineAdd" class="go">Add</button><label class="s" style="width:104px">Length, m<input id="lnLen" type="number" step="any" min="1" value="${cm(q.len)}"></label>${kind(L)=='c'?`<label class="s" style="width:150px">From conductor, m<input id="lnD" type="number" step="any" min="1.5" value="${cm(Math.hypot(L.ax,L.ay))}"></label>`:`<label class="s" style="width:104px">Curve, m<input id="lnH" type="number" step="any" value="${cm(L.h)}"></label>`}<button data-a="lineEven">Spread out</button><button data-a="linePack">Close up</button>${l.length?'<button data-a="lineSel">Select players</button>':''}<button data-a="lineBehind">Add line behind</button><button data-a="lineDel">Delete line</button>`}
 function stageInsp(bad,fit){
   const l=pts(cur),b=bounds(flat(l)),num=(id,t,v,a='')=>`<label class="s" style="width:120px">${t}<input id="${id}" type="number" step="any" ${a} value="${cm(v)}"></label>`;
   if(pen)return`<p>Click each corner of the stage in order. ${pen.pts.length>2?'Click the first corner or press Enter to finish.':'Lengths appear as you go.'}</p><button data-a="penEnd" class="go"${pen.pts.length>2?'':' disabled'}>Finish</button><button data-a="penStop">Cancel</button>`;
   if(l[spot.n]){const p=l[spot.n];return`<b>Corner</b>${num('nx','Right of podium, m',p.x)}${num('ny','Behind podium, m',-p.y)}<button data-a="delNode">Delete corner</button><button data-a="done">Done</button><p>Drag it, or type its distance from the middle of the podium. Use minus for left or in front.</p>`}
-  if(l[spot.e]){const w=wall(l,spot.e);return`<b>Side</b>${num('elen','Length, m',w.n,'min=".1" max="80"')}${num('ebow','Curve out, m',l[spot.e].b||0,'min="-10" max="10"')}<button data-a="corner">Add corner</button><button data-a="done">Done</button><p>Length is measured straight between the corners. Curve is how far the middle bows out.</p>`}
-  return`${num('sw','Total width, m',b[2]-b[0],'min="2" max="80"')}${num('sd','Total depth, m',b[3]-b[1],'min="2" max="80"')}<label class="s" style="width:110px">Snap to<select id="snap">${opts([[.01,'1 cm'],[.05,'5 cm'],[.1,'10 cm'],[.25,'25 cm'],[.5,'50 cm']],snap)}</select></label><button data-a="pen">Draw from scratch</button><button data-a="rect">Make rectangle</button><label style="width:auto;align-self:center"><input type="checkbox" id="meas"${cur.meas===false?'':' checked'} style="width:20px;min-height:20px;vertical-align:middle"> Show lengths on chart</label><p>${Math.abs(area(flat(l))).toFixed(1)} m². Drag corners or sides, press + for a new corner, click a length to type it. Drag the floor to move the stage under the players. Squares are 1 m.${bad?'':' Everything fits.'}</p>${fit}`}
+  if(l[spot.e]){const w=wall(l,spot.e);return`<b>Side</b>${num('elen','Length, m',w.n,'min=".1" max="80"')}${num('ebow','Curve out, m',l[spot.e].b||0,'min="-10" max="10"')}${l[spot.e].b?'<button data-a="unbow">Make straight</button>':'<button data-a="bow">Curve this side</button>'}<button data-a="corner">Add corner</button><button data-a="done">Done</button><p>Drag the white handle to curve the side. Length is measured straight between the corners.</p>`}
+  return`${num('sw','Total width, m',b[2]-b[0],'min="2" max="80"')}${num('sd','Total depth, m',b[3]-b[1],'min="2" max="80"')}<label class="s" style="width:110px">Snap to<select id="snap">${opts([[.01,'1 cm'],[.05,'5 cm'],[.1,'10 cm'],[.25,'25 cm'],[.5,'50 cm']],snap)}</select></label><button data-a="venues">Known stages</button><button data-a="pen">Draw from scratch</button><button data-a="rect">Make rectangle</button><label style="width:auto;align-self:center"><input type="checkbox" id="meas"${cur.meas===false?'':' checked'} style="width:20px;min-height:20px;vertical-align:middle"> Show lengths on chart</label><p>${Math.abs(area(flat(l))).toFixed(1)} m². Drag corners, sides or the floor. Click a side to curve it, + to add a corner, a length to type it.${bad?'':' Everything fits.'}</p>${fit}`}
 function drawSetup(){
   const c=cur;$('setup').innerHTML=`<h2>Players per section</h2>`+Object.entries(SEC).filter(([k])=>k!='so').map(([k,s])=>`<div class="count"><label for="n-${k}" style="font-size:15px;color:inherit">${s[0]}</label><input id="n-${k}" type="number" min="0" max="40" value="${c.counts[k]||0}">${s[3]=='w'?`<select id="r-${k}" aria-label="${s[0]} row">${opts([1,2,3,4,5].map(i=>[i,'Row '+i]),c.rows[k])}</select>`:'<span></span>'}</div>`).join('')+
   `<h2>Arrangement</h2><label>Strings, left to right<select id="order">${opts(Object.entries(ORDERS).map(([k,v])=>[k,v[0]]),c.order)}</select></label>
   <div class="row" style="margin-top:8px"><label>Chair spacing, m<input id="sp" type="number" step=".05" min=".8" max="1.6" value="${c.sp}"></label><label>Row spacing, m<input id="gap" type="number" step=".1" min="1" max="2.5" value="${c.gap}"></label></div>
   <p>This rebuilds the chairs and undoes manual moves. People keep their place in each section.</p><button id="build" class="go">Rebuild layout</button>
-  <h2>Stage</h2><p>Set the real size and shape in metres to see what fits.</p><button id="shape">Draw stage</button>`}
+  <h2>Stage</h2><p>Set the real size and shape in metres to see what fits.</p><div class="row"><button id="shape">Draw stage</button><button id="venue">Known stages</button></div>`}
 function library(){
   const l=Object.values(charts).sort((a,b)=>b.at-a.at),d=$('dlg');
   d.innerHTML=`<h2>${l.length?'Your charts':'Choose your orchestra'}</h2><p>${l.length?'Open a chart, copy one for the next concert, or start again from a layout.':'Start from the closest layout. You can change every number and move every chair afterwards.'}</p>`+
@@ -365,9 +390,26 @@ function library(){
   (l.length?'<h3>New chart</h3>':'')+`<div class="cards">${TPL.map((t,i)=>{const c=make(t[0],t[1],t[2]),f=flip;flip=false;const s=`<svg viewBox="${box(c).join(' ')}" aria-hidden="true">${art(c,SCREEN,{mini:1,still:1})}</svg>`;flip=f;return`<button data-tpl="${i}">${s}<span>${t[0]}<small>${c.items.filter(o=>o.t=='seat').length} players</small></span></button>`}).join('')}</div>`+`<div class="row" style="margin-top:16px;flex-wrap:wrap">${l.length?'<button data-bak="1" class="fix">Save a backup</button>':''}<button data-res="1" class="fix">Open a backup</button><input type="file" id="resFile" accept=".json,application/json" hidden>${cur?'<button data-x="1" class="fix" style="margin-left:auto">Close</button>':''}</div>`;
   $('resFile').onchange=e=>{if(e.target.files[0])restore(e.target.files[0])};
   if(!d.open)d.showModal()}
+// Published stage sizes in metres: name, place, blocks from the front edge back [width, depth], what the source says, source
+const TA='https://www.theatre-architecture.eu/hu/db/?theatreId=184&detail=params&placeId=72';
+const VENUES=[['Müpa, Bartók Béla National Concert Hall','Budapest',[[18,14.4]],'Base stage including the choir area. The published floor area is about 200 m², less than this full rectangle, so trim it to the hall\'s plan.',TA],
+['Müpa, concert hall with first extension','Budapest',[[19,3.5],[18,14.4]],'Published floor area about 250 m², less than this outline.',TA],
+['Müpa, concert hall with both extensions','Budapest',[[19,6],[18,14.4]],'Published floor area about 290 m², less than this outline.',TA],
+['Magyar Zene Háza, concert hall','Budapest',[[14,6]],'Two lifting sections: 4 m deep at the back and 2 m at the front.','https://zenehaza.hu/storage/18695/Technikai-információk-240725_mzh_GUIDE_HUN_compressed.pdf'],
+['Pesti Vigadó, ceremonial hall','Budapest',[[16,10]],'Example only: the stage is built for each event from 80 platforms of 1 × 2 m. This uses all of them.','https://msztsz.hu/wp-content/uploads/2019/03/Szinpad_2014_ju%CC%81nius.pdf'],
+['Erkel Színház','Budapest',[[36.42,28.6]],'The whole stage house with its wings. The opening towards the audience is only about 13.3 m wide.','https://theatre-architecture.eu/hu/db/?detail=params&placeId=65&theatreId=132'],
+['Hubay Jenő concert hall','Budapest XV',[[12,7.7]],'The hall states 87 m² and can add 27 m² when needed.','https://hubayzeneiskola.hu/rolunk/teremberlesi-lehetoseg/'],
+['Komló theatre and concert hall','Komló',[[14,13]],'10.5 m deep when the orchestra pit is open. The stage opening is 9 m wide.','https://szinhaz.khszinhaz.hu/szinpad'],
+['Nyírbátor cultural centre','Nyírbátor',[[16,19]],'Published as 16 × 19 m. The stage opening is 14 m wide.','https://kulturaliskozpont.com/muszakiadatok']];
+const blocks=b=>{let y=1.5;const L=[],R=[];b.forEach(([w,d])=>{L.push({x:-w/2,y},{x:-w/2,y:cm(y-d)});R.unshift({x:w/2,y:cm(y-d)},{x:w/2,y});y=cm(y-d)});return[...L,...R]};
+function venues(){const d=$('dlg'),mine=Object.values(charts).filter(c=>c.pts&&c.id!=cur.id),pic=p=>{const f=flat(p),b=bounds(f);return`<svg viewBox="${b[0]-1} ${b[1]-1} ${b[2]-b[0]+2} ${b[3]-b[1]+2}" aria-hidden="true"><path d="M${f.map(p=>p.x+' '+p.y).join('L')}Z" fill="#fff" stroke="#1d1d1f" stroke-width=".15"/><rect x="-.6" y="-.5" width="1.2" height="1" fill="#1d1d1f"/></svg>`};
+  d.innerHTML=`<h2>Known stages</h2><p>Sizes published by the halls or in reference sources. Ask the hall for its stage plan before you rely on one. Your players stay where they are.</p><div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${VENUES.map((v,i)=>`<div><button data-venue="${i}" style="width:100%">${pic(blocks(v[2]))}<span>${esc(v[0])}<small>${v[1]}. ${Math.max(...v[2].map(b=>b[0]))} × ${cm(v[2].reduce((a,b)=>a+b[1],0))} m</small></span></button><p style="font-size:14px;margin:6px 4px">${esc(v[3])} <a href="${esc(v[4])}" target="_blank" rel="noopener">Source</a></p></div>`).join('')}</div>
+  <h3>No stage size published</h3><p>Zeneakadémia (Grand Hall and Solti Hall), Kodály Központ in Pécs and Kölcsey Központ in Debrecen. BMC gives only an area, 50 m². Draw these from the hall's own plan; the stage then appears here for your other charts.</p>`+
+  (mine.length?`<h3>From your charts</h3><div class="cards">${mine.map(c=>`<button data-from="${esc(c.id)}">${pic(c.pts)}<span>${esc(c.name)}</span></button>`).join('')}</div>`:'')+'<div class="row" style="margin-top:16px"><button data-x="1" class="fix" style="margin-left:auto">Close</button></div>';if(!d.open)d.showModal();d.scrollTop=0}
 $('dlg').addEventListener('cancel',e=>{if(!cur)e.preventDefault()});
 $('dlg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
   if(D.x)$('dlg').close();
+  else if(D.venue||D.from){const v=VENUES[D.venue],p=v?blocks(v[2]):copy(charts[D.from].pts);$('dlg').close();mode='stage';pen=null;spot={};sel.clear();lsel=null;view=null;edit(c=>c.pts=p);toast((v?v[0]:charts[D.from].name)+' stage set. '+(fitText(cur)||'Everything fits.'))}
   else if(D.bak)return void backup();
   else if(D.res)return $('resFile').click();
   else if(D.open)open(D.open);
@@ -414,6 +456,7 @@ stage.onpointerdown=e=>{
   if(e.button==1||e.button==2)pan();
   else if(mode=='stage'){const at=k=>{const v=e.target.closest('['+'data-'+k+']')?.dataset[k];return v===undefined?null:+v},q={x:grid(p[0]*F),y:grid(p[1]*F)};
     if(pen){if(at('n')===0&&pen.pts.length>2)return closePen();const z=pen.pts.at(-1);if(!z||z.x!=q.x||z.y!=q.y)pen.pts.push(q);pen.h=null;return draw()}
+    if(at('bow')!==null){view??=box(cur);drag={p,F,was:JSON.stringify(cur),l:copy(pts(cur)),bow:at('bow')};stage.setPointerCapture(e.pointerId);return}
     const n=at('n'),m=at('mid'),len=at('len'),w=at('e');
     if(len!==null){spot={e:len};draw();e.preventDefault();$('elen').focus();return $('elen').select()}
     if(n===null&&m===null&&w===null&&!at('floor')){if(spot.n!=null||spot.e!=null){spot={};draw()}pan()}
@@ -433,17 +476,26 @@ stage.onpointerdown=e=>{
 stage.onpointermove=e=>{if(!drag){if(mode=='stage'&&pen&&cur&&e.pointerType!='touch'){const p=pt(e),F=flip?-1:1;pen.h={x:grid(p[0]*F),y:grid(p[1]*F)};drawStage()}return}
   if(drag.pan){view=[drag.v[0]-(e.clientX-drag.x)*drag.k,drag.v[1]-(e.clientY-drag.y)*drag.k,drag.v[2],drag.v[3]];return stage.setAttribute('viewBox',view.join(' '))}
   const p=pt(e),dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];
-  if(drag.who){if(!drag.moved&&Math.hypot(dx,dy)<.05)return;drag.moved=1;const l=copy(drag.l),a=drag.l[drag.who[0]],mx=grid(a.x+dx*drag.F)-a.x,my=grid(a.y+dy*drag.F)-a.y;drag.who.forEach(i=>{l[i].x=cm(l[i].x+mx);l[i].y=cm(l[i].y+my)});
+  if(drag.bow!==undefined){if(!drag.moved&&Math.hypot(dx,dy)<.05)return;drag.moved=1;const l=copy(drag.l),w=wall(l,drag.bow),b=grid((l[drag.bow].b||0)+(dx*w.nx+dy*w.ny)*drag.F);if(Math.abs(b)<.15)delete l[drag.bow].b;else l[drag.bow].b=Math.max(-10,Math.min(10,b));cur.pts=l}
+  else if(drag.who){if(!drag.moved&&Math.hypot(dx,dy)<.05)return;drag.moved=1;const l=copy(drag.l),a=drag.l[drag.who[0]],mx=grid(a.x+dx*drag.F)-a.x,my=grid(a.y+dy*drag.F)-a.y;drag.who.forEach(i=>{l[i].x=cm(l[i].x+mx);l[i].y=cm(l[i].y+my)});
     // walls slide straight in or out
     if(drag.who.length==2){const w=wall(drag.l,drag.who[0]),k=(dx*w.nx+dy*w.ny)*drag.F,q=Math.round(k/snap)*snap;drag.who.forEach(i=>{l[i].x=cm(drag.l[i].x+w.nx*q);l[i].y=cm(drag.l[i].y+w.ny*q)})}
     cur.pts=l}
   else if(drag.rect){const r=drag.rect=[Math.min(p[0],drag.p[0]),Math.min(p[1],drag.p[1]),Math.abs(dx),Math.abs(dy)];
     sel=new Set([...drag.base,...cur.items.filter(o=>{const x=o.x*drag.F,y=o.y*drag.F;return x>r[0]&&x<r[0]+r[2]&&y>r[1]&&y<r[1]+r[3]}).map(o=>o.id)]);grow()}
   else if(drag.line){if(!drag.moved&&Math.hypot(dx,dy)<.06)return;drag.moved=1;const o=drag.o,X=dx*drag.F,Y=dy*drag.F,L=drag.line;
-    if(drag.h=='all')bend(L,{ax:o.ax+X,ay:o.ay+Y,bx:o.bx+X,by:o.by+Y});else if(drag.h=='a')bend(L,{ax:o.ax+X,ay:o.ay+Y});else if(drag.h=='b')bend(L,{bx:o.bx+X,by:o.by+Y});
-    else{const n=Math.hypot(o.bx-o.ax,o.by-o.ay),h=o.h+(X*(o.by-o.ay)-Y*(o.bx-o.ax))/n;bend(L,{h:Math.abs(h)<.12?0:Math.max(-15,Math.min(15,h))})}}
+    pull(L,o,drag.h,X,Y,e.altKey)}
   else{if(!drag.moved&&Math.hypot(dx,dy)<.06)return;drag.moved=1;slide(dx*drag.F,dy*drag.F,e.altKey)}
   drawStage()};
+// move, stretch or bend a line; it snaps to straight and to circles around the conductor (Alt turns that off)
+function pull(L,o,h,X,Y,loose){const K=kind(o),q=rail(o),g=+cur.gap||1.3,near=(v,l,e)=>loose?v:l.find(x=>Math.abs(x-v)<e)??v;
+  if(h=='m'){const n=Math.hypot(o.bx-o.ax,o.by-o.ay)||1,x=(o.ax+o.bx)/2,y=(o.ay+o.by)/2,s=side(o,x,y),da=Math.hypot(o.ax,o.ay),db=Math.hypot(o.bx,o.by),hc=s*((da+db)/2-Math.hypot(x,y));let v=Math.max(-15,Math.min(15,o.h+(X*(o.by-o.ay)-Y*(o.bx-o.ax))/n));
+    delete L.k;if(!loose&&Math.abs(v)<.2)return bend(L,{h:0});if(!loose&&Math.abs(da-db)<.8&&Math.abs(v-hc)<.3)return bend(L,around({...o,h:hc}));L.k='f';return bend(L,{ax:o.ax,ay:o.ay,bx:o.bx,by:o.by,h:v})}
+  if(K=='c'&&!loose){const s=side(o,q.at(.5).x,q.at(.5).y),R=Math.hypot(o.ax,o.ay),turn=(a,b)=>a-2*PI*Math.round((a-b)/2/PI);
+    if(h=='all'){const m=q.at(.5),x=m.x+X,y=m.y+Y,D=near(Math.max(1.5,Math.hypot(x,y)),cur.lines.filter(l=>l!=L&&kind(l)=='c').flatMap(l=>{const d=Math.hypot(l.ax,l.ay);return[d,d+g,d-g]}).filter(d=>d>=1.5),.12);return bend(L,arcOf(D,near(Math.atan2(-y,x),[PI/2],.05),q.len,s))}
+    const t=Math.atan2(-q.at(.5).y,q.at(.5).x),H=q.len/2/R;let A=t+s*H,B=t-s*H;if(h=='a')A=turn(Math.atan2(-(o.ay+Y),o.ax+X),A);else B=turn(Math.atan2(-(o.by+Y),o.bx+X),B);const w=s*(A-B);if(w<.5/R||w>PI*1.96)return;return bend(L,arcOf(R,(A+B)/2,w*R,s))}
+  if(h=='all'){if(!K&&!loose&&Math.hypot(q.cx,q.cy)>.4&&Math.hypot(q.cx+X,q.cy+Y)<.35){X=-q.cx;Y=-q.cy;delete L.k}else if(K=='c')L.k='f';else if(o.k)L.k=o.k;return bend(L,{ax:o.ax+X,ay:o.ay+Y,bx:o.bx+X,by:o.by+Y,h:o.h})}
+  const e=h=='a'?'a':'b',z=h=='a'?'b':'a';let x=o[e+'x']+X,y=o[e+'y']+Y;if(K=='s'){y=near(y,[o[z+'y']],.3);if(y!=o[z+'y'])x=near(x,[o[z+'x']],.3)}if(Math.hypot(x-o[z+'x'],y-o[z+'y'])<.5)return;if(K=='c')L.k='f';bend(L,{[e+'x']:x,[e+'y']:y})}
 function nearLine(x,y,reach){let best=null;cur.lines.forEach(L=>{const q=rail(L),u=q.near(x,y),p=q.at(u),d=Math.hypot(p.x-x,p.y-y);if(d<reach(L)&&(!best||d<best.d))best={L,d,s:u*q.len,len:q.len}});return best}
 // drag chairs: near a line they hold on to it and slide, pulled away they come loose (Alt never sticks)
 function slide(X,Y,loose){const D=drag,m=D.U.find(q=>q.u==D.me),n=D.along&&!loose&&nearLine(m.x+X,m.y+Y,L=>L.id==m.u[0].r?.75:.45);D.hot=n?n.L.id:null;
@@ -452,7 +504,7 @@ function slide(X,Y,loose){const D=drag,m=D.U.find(q=>q.u==D.me),n=D.along&&!loos
   // settle beside the neighbours at a normal chair distance
   const w=wide(m.u[0]);let c=null;onLine(n.L).forEach(o=>{if(mine.has(o.id))return;const a=(w+wide(o))/2;for(const t of[o.u*n.len-a,o.u*n.len+a])D.U.forEach((_,i)=>{const k=t-off[i];if(Math.abs(k-s)<.14&&(c===null||Math.abs(k-s)<Math.abs(c-s)))c=k})});if(c!==null)s=c;
   s=Math.max(-Math.min(...off),Math.min(n.len-Math.max(...off),s));D.U.forEach(({u},i)=>stick(u,n.L,s+off[i]))}
-const endDrag=()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){if(d.U&&!d.along)d.U.forEach(({u})=>{const n=nearLine(u[0].x,u[0].y,()=>.3);if(n)stick(u,n.L,n.s)});
+const endDrag=()=>{if(!drag)return;const d=drag;drag=null;if(d.moved){if(d.bow!==undefined)view=null;if(d.U&&!d.along)d.U.forEach(({u})=>{const n=nearLine(u[0].x,u[0].y,()=>.3);if(n)stick(u,n.L,n.s)});
   hist.push(d.was);fut=[];saveChart()}if(!d.pan)draw()};
 stage.onpointerup=stage.onpointercancel=endDrag;stage.oncontextmenu=e=>e.preventDefault();
 stage.ondblclick=e=>{const o=byId(e.target.closest('[data-seat]')?.dataset.i);if(o&&mode=='chairs'){sel=new Set(seats().filter(x=>x.s==o.s).map(x=>x.id));grow();draw()}};
@@ -462,6 +514,7 @@ $('zi').onclick=()=>zoom(.8);$('zo').onclick=()=>zoom(1.25);$('fit').onclick=()=
 $('flip').onclick=()=>{flip=!flip;view=null;pref('flip',flip?1:'');draw()};
 function setMode(m){mode=m;lsel=null;armed=null;pen=null;spot={};if(m!='chairs')sel.clear();draw()}
 $('mode').onclick=e=>{if(e.target.dataset.v)setMode(e.target.dataset.v)};
+$('newLine').onchange=e=>{const v=e.target.value;e.target.value='';e.target.blur();if(!v||!cur)return;if(mode!='chairs')setMode('chairs');edit(()=>{lsel=newLine(v).id;sel.clear()})};
 $('labels').onclick=e=>{if(e.target.dataset.v){labels=e.target.dataset.v;pref('labels',labels);draw()}};
 const aim=(x,y,d)=>x||y?Math.atan2(x,-y)*180/PI:d,face=o=>{o.rot=aim(o.x,o.y,o.rot)};
 const ACT={
@@ -480,11 +533,12 @@ const ACT={
   penEnd(){closePen()},penStop(){pen=null;draw()},
   rect(){edit(c=>{const b=bounds(pts(c));c.pts=[[b[0],b[3]],[b[0],b[1]],[b[2],b[1]],[b[2],b[3]]].map(([x,y])=>({x,y}))});spot={};draw()},
   corner(){edit(c=>{const l=c.pts=copy(pts(c)),i=spot.e,a=l[i],b=l[(i+1)%l.length];delete a.b;l.splice(i+1,0,{x:cm((a.x+b.x)/2),y:cm((a.y+b.y)/2)});spot={n:i+1}})},
+  bow(){edit(c=>{c.pts=copy(pts(c));c.pts[spot.e].b=Math.max(.3,cm(wall(c.pts,spot.e).n*.1));view=null})},unbow(){edit(c=>{c.pts=copy(pts(c));delete c.pts[spot.e].b;view=null})},venues(){venues()},
   delNode(){const l=pts(cur);if(l.length<4)return toast('A stage needs at least three corners.');edit(c=>{c.pts=copy(l);c.pts.splice(spot.n,1);spot={}})},
   done(){spot={};draw()},
-  lineCurve(){edit(c=>{const g=+c.gap||1.3;let D=Math.max(2.6,...c.lines.map(L=>{const p=rail(L).at(.5);return Math.hypot(p.x,p.y)}))+g;const back=-bounds(flat(pts(c)))[1]-.8;D=Math.max(2.6,Math.min(D,back));const a=Math.min(1.1,4/D),L={id:uid(),ax:-D*Math.sin(a),ay:-D*Math.cos(a),bx:D*Math.sin(a),by:-D*Math.cos(a),h:D*(1-Math.cos(a))};c.lines.push(L);lsel=L.id;sel.clear()})},
-  lineStraight(){edit(c=>{const y=Math.max(bounds(flat(pts(c)))[1]+.8,-Math.max(2.6,...c.lines.map(L=>-rail(L).at(.5).y))-(+c.gap||1.3)),L={id:uid(),ax:-3,ay:y,bx:3,by:y,h:0};c.lines.push(L);lsel=L.id;sel.clear()})},
-  lineBehind(){edit(c=>{const L=lineOf(lsel),q=rail(L),g=+c.gap||1.3,o=u=>{const p=q.at(u),t=p.rot*PI/180;return[p.x+Math.sin(t)*g,p.y-Math.cos(t)*g]},[ax,ay]=o(0),[bx,by]=o(1),k=Math.hypot(bx-ax,by-ay)/Math.hypot(L.bx-L.ax,L.by-L.ay),N={id:uid(),ax,ay,bx,by,h:L.h*k};c.lines.push(N);lsel=N.id})},
+  lineSel(){sel=new Set(onLine(lineOf(lsel)).map(o=>o.id));grow();lsel=null;draw()},
+  section(){const k=picked().find(o=>o.t=='seat').s;sel=new Set(seats().filter(o=>o.s==k).map(o=>o.id));grow();draw()},
+  lineBehind(){edit(c=>{const L=lineOf(lsel),q=rail(L),g=+c.gap||1.3,o=u=>{const p=q.at(u),t=p.rot*PI/180;return[p.x+Math.sin(t)*g,p.y-Math.cos(t)*g]},[ax,ay]=o(0),[bx,by]=o(1),k=Math.hypot(bx-ax,by-ay)/Math.hypot(L.bx-L.ax,L.by-L.ay),N={id:uid(),ax,ay,bx,by,h:L.h*k,...(L.k?{k:L.k}:{})};c.lines.push(N);lsel=N.id})},
   lineAdd(){lineSec=$('lnSec').value;lineN=Math.min(30,Math.max(1,Math.round(+$('lnN').value)||1));let ok=true;edit(c=>{const L=lineOf(lsel),had=new Set(c.items);for(let i=0;i<lineN;i++)ok=seatOnLine(L,lineSec);
     // number the new chairs from left to right
     const isNew=o=>!had.has(o)&&o.t=='seat',l=c.items.filter(isNew).sort((a,b)=>a.u-b.u);c.items=c.items.map(o=>isNew(o)?l.shift():o)});if(!ok)toast('This line is too short for everyone on it. Make it longer or move some players.')},
@@ -496,9 +550,12 @@ function mix(f){const k=picked()[0]?.s;edit(c=>{let l=c.items.filter(o=>o.t=='se
 $('insp').onclick=e=>{const a=e.target.dataset.a;if(a)ACT[a]()};
 $('insp').onchange=e=>{const v=e.target.value,id=e.target.id,p=picked();
   if(id=='lnSec')lineSec=v;
+  else if(id=='lnK')edit(()=>{const L=lineOf(lsel);delete L.k;if(v=='f'){L.k='f';if(Math.abs(L.h)<.02)bend(L,{h:Math.max(.4,rail(L).len*.08)})}else bend(L,v=='c'?around(L):straight(L))});
+  else if(id=='lnD'&&+v>=1.5)edit(()=>{const L=lineOf(lsel);bend(L,around(L,Math.min(40,+v)))});
+  else if(id=='toLine'&&v)edit(c=>{const U=units(),L=/^new/.test(v)?newLine(v.slice(4),U.reduce((a,u)=>a+wide(u[0]),0)+.1):lineOf(v),ok=toLine(L,U),n=ranked().indexOf(L)+1;toast(ok?`Moved to line ${n}. ${fitText(c)}`:`Line ${n} is too short for everyone on it. Make it longer or move some players.`)});
   else if(id=='lnN')lineN=Math.min(30,Math.max(1,Math.round(+v)||1));
   else if(id=='lnH'&&Number.isFinite(parseFloat(v)))edit(()=>bend(lineOf(lsel),{h:Math.max(-15,Math.min(15,+v))}));
-  else if(id=='lnLen'&&+v>=1)edit(()=>{const L=lineOf(lsel),k=Math.min(60,+v)/rail(L).len,x=(L.ax+L.bx)/2,y=(L.ay+L.by)/2;bend(L,{ax:x+(L.ax-x)*k,ay:y+(L.ay-y)*k,bx:x+(L.bx-x)*k,by:y+(L.by-y)*k,h:L.h*k})});
+  else if(id=='lnLen'&&+v>=1)edit(()=>{const L=lineOf(lsel);if(kind(L)=='c')return bend(L,around(L,0,Math.min(60,+v)));const k=Math.min(60,+v)/rail(L).len,x=(L.ax+L.bx)/2,y=(L.ay+L.by)/2;bend(L,{ax:x+(L.ax-x)*k,ay:y+(L.ay-y)*k,bx:x+(L.bx-x)*k,by:y+(L.by-y)*k,h:L.h*k})});
   else if(id=='keep')keep=e.target.checked;
   else if(id=='snap'){snap=+v;pref('snap',v)}
   else if(id=='meas')edit(c=>c.meas=e.target.checked);
@@ -515,7 +572,7 @@ $('insp').onchange=e=>{const v=e.target.value,id=e.target.id,p=picked();
 $('insp').onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')e.target.blur()};
 $('tab').onclick=e=>{const v=e.target.dataset.v;if(v)tab(v)};
 function tab(v){for(const b of $('tab').children)b.setAttribute('aria-pressed',b.dataset.v==v);$('roster').hidden=v!='roster';$('setup').hidden=v!='setup';if(v=='setup'&&cur)drawSetup()}
-$('setup').onclick=e=>{if(e.target.id=='shape')return setMode('stage');if(e.target.id!='build')return;
+$('setup').onclick=e=>{if(e.target.id=='shape')return setMode('stage');if(e.target.id=='venue')return venues();if(e.target.id!='build')return;
   edit(c=>{const num=(i,a,b,d)=>{const v=parseFloat($(i).value);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
     for(const k in SEC)if(k!='so'){c.counts[k]=Math.round(num('n-'+k,0,40,0));if($('r-'+k))c.rows[k]=+$('r-'+k).value}
     c.order=$('order').value;c.sp=num('sp',.8,1.6,.95);c.gap=num('gap',1,2.5,1.3);
@@ -565,7 +622,7 @@ function cleanChart(c){if(!c||!key(c.id)||!Array.isArray(c.items))return null;
   const v={id:key(c.id),name:str(c.name)||'Seating',counts,rows,order:ORDERS[c.order]?c.order:'std',sp:num(c.sp,.95),gap:num(c.gap,1.3),w:num(c.w,18),d:num(c.d,12),at:num(c.at,0,1e15),away:(Array.isArray(c.away)?c.away:[]).map(key).filter(Boolean)};
   if(c.meas===false)v.meas=false;
   if(Array.isArray(c.pts)&&c.pts.length>2)v.pts=c.pts.map(p=>({x:num(p.x),y:num(p.y),...(p.b?{b:num(p.b)}:{})}));
-  if(Array.isArray(c.lines))v.lines=c.lines.filter(l=>key(l?.id)).map(l=>({id:key(l.id),ax:num(l.ax),ay:num(l.ay),bx:num(l.bx),by:num(l.by),h:num(l.h),g:l.g?1:0}));
+  if(Array.isArray(c.lines))v.lines=c.lines.filter(l=>key(l?.id)).map(l=>({id:key(l.id),ax:num(l.ax),ay:num(l.ay),bx:num(l.bx),by:num(l.by),h:num(l.h),g:l.g?1:0,...(l.k=='f'?{k:'f'}:{})}));
   v.items=c.items.filter(o=>o&&key(o.id)&&(o.t=='seat'?SEC[o.s]:KIT[o.t])).map(o=>{const q={id:key(o.id),t:o.t,x:num(o.x),y:num(o.y),rot:num(o.rot,0,1e5),g:o.g?1:0};
     if(o.t=='seat'){q.s=o.s;q.st=key(o.st);q.p=key(o.p)}else{q.w=num(o.w,1);q.h=num(o.h,1)}if(o.l!==undefined)q.l=key(o.l);if(key(o.r)){q.r=key(o.r);q.u=num(o.u,0,1)}if(o.n)q.n=str(o.n,40);return q});
   return v}

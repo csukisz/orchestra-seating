@@ -2,6 +2,12 @@
 
 A seating planner for an orchestra: arrange chairs on curved or straight rows, draw the real stage in metres, seat musicians by name, see what does not fit, and export the chart as PDF or PNG.
 
+## Lines and stages
+
+- **Lines:** add a line around the conductor, a straight line or a free curve. Lines snap to straight and to circles around the conductor while you drag; hold Alt to turn snapping off. Chairs and whole sections move to another line by dragging or with **Move to line**.
+- **Stage:** draw the outline, type lengths, and curve any side with its white handle.
+- **Known stages:** published sizes of Hungarian halls, each with its source. They are in `VENUES` in `index.html`. Check them against the hall's own plan; halls that publish no stage size are named there without one.
+
 ## Windows program
 
 `OrchestraSeating.exe` opens the planner in your normal browser. It needs no installation and no internet connection.
